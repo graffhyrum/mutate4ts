@@ -1,5 +1,7 @@
 # mutate4ts
 
+[![CI](https://github.com/graffhyrum/mutate4ts/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/graffhyrum/mutate4ts/actions/workflows/ci.yml?query=branch%3Amain)
+
 Mutation testing CLI for TypeScript. Injects faults into a source file, runs your test suite against each mutation, and reports which mutations survived (tests that didn't catch the bug).
 
 ## Install

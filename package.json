@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Mutation testing for TypeScript",
+  "license": "MIT",
   "bin": {
     "mutate4ts": "dist/index.js"
   },
@@ -27,7 +28,7 @@
   },
   "dependencies": {
     "arktype": "^2.2.0",
-    "effect": "^3.20.0",
+    "effect": "^3.22.1",
     "typescript": "^5.9.3"
   },
   "devDependencies": {
@@ -45,6 +46,10 @@
     "@typescript/native-preview": {
       "optional": true
     }
+  },
+  "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8"
   },
   "packageManager": "bun@1.4.4"
 }
