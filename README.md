@@ -4,7 +4,9 @@ mutate4ts is a mutation testing command-line tool for TypeScript.
 
 A mutation is one edit in a `.ts` or `.tsx` file. mutate4ts applies each mutation, runs your test command, restores the file, and records a status.
 
-You run mutate4ts on a file you already test with a command such as `bun test`. mutate4ts reads no config file. The package is private, so you clone the repository and use Bun 1.4.4.
+You run mutate4ts on a file you already test with a command such as `bun test`. mutate4ts reads no config file. The package is private, so you clone the repository and use Bun 1.4.5.
+
+The canonical source is `packages/mutate4ts` in the [ts-quality monorepo](https://github.com/graffhyrum/ts-quality). This repository mirrors that source. Keep changes to the CLI and its tests in the monorepo, then copy them here.
 
 This badge tracks the continuous integration (CI) workflow on the `main` branch.
 
@@ -12,7 +14,7 @@ This badge tracks the continuous integration (CI) workflow on the `main` branch.
 
 ## Install Bun and the dependencies
 
-Install [Bun](https://bun.sh/docs/installation) 1.4.4. Clone the repository and install its dependencies:
+Install [Bun](https://bun.sh/docs/installation) 1.4.5. Clone the repository and install its dependencies:
 
 ```bash
 git clone https://github.com/graffhyrum/mutate4ts.git
@@ -84,12 +86,19 @@ Mutation Score: 100.0%
 
 The first mutation replaces the returned expression `a + b` with `null`. The second replaces `+` with `-`. Both make the test command exit non-zero.
 
-The score is the killed count divided by the mutation count, with one decimal place. The mutation count includes `TIMEOUT` and `ERROR`.
+The score is the killed count plus the timed-out count, divided by the mutation count, with one decimal place. The mutation count includes `ERROR`. A timed-out mutation counts as killed.
 
 ## Read the flags
 
 `bun src/index.ts --help` prints the usage text and exits 0. The flags are:
 
+- `--files <path>` targets one file. Repeat it for more files. With no file list, mutate4ts runs a full discovery scan.
+- `--files-from <path>` reads target paths from a file, or from `-` for stdin.
+- `--renames-from <path>` reads baseline rename pairs, one `from<TAB>to` pair per line.
+- `--report json` writes a machine-readable quality report to stdout. It cannot be combined with `--scan`.
+- `--baseline <path>` reads the baseline. The default is `.quality/mutate4ts-baseline.json`.
+- `--update-baseline` shrinks stored counts after a passing run.
+- `--seed` creates a baseline from current violations. It needs a full scan with no file list.
 - `--scan` lists sites and does not run tests.
 - `--test-command` sets the test command. The default is `bun test`. mutate4ts splits the value on spaces and does not parse shell quotes.
 - `--lines` keeps sites whose line is one of the numbers you pass. Separate the numbers with commas, such as `--lines 2`.
@@ -111,12 +120,18 @@ The operator code is in [src/mutations](src/mutations).
 
 The process exits with one of these codes:
 
-| Code | When                                                                                                                                                                        |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | No mutation survived. `--scan`, `--help`, and a file with no sites also use this code. `TIMEOUT` and `ERROR` can appear while the code stays 0.                             |
-| 1    | At least one mutation survived, or the arguments are invalid. Invalid arguments print the usage text to stderr. A path that does not end in `.ts` or `.tsx` uses this code. |
-| 2    | The run stopped before scoring. The baseline command exited non-zero, the source file could not be read, or the baseline command could not be spawned.                      |
-| 130  | The process received SIGINT.                                                                                                                                                |
+| Code | When                                                                                                                   |
+| ---- | ---------------------------------------------------------------------------------------------------------------------- |
+| 0    | Every mutation was killed or timed out. `--scan`, `--help`, and a file with no sites also use this code.               |
+| 1    | At least one mutation survived.                                                                                        |
+| 2    | A fatal error before scoring: bad arguments, a path that is not `.ts` or `.tsx`, a missing file, or a failed baseline. |
+| 3    | The run finished, but at least one mutation errored, for example when the test command could not be spawned.           |
+| 4    | mutate4ts could not restore the source file. The file may still hold a mutation.                                       |
+| 130  | The process received SIGINT.                                                                                           |
+
+When a run has several results, the process exits with the highest code. The reasons for the codes are in [the mutation exit-code decision](docs/adr/0001-mutation-exit-codes.md).
+
+mutate4ts reads `.quality/mutate4ts-baseline.json` unless you pass `--baseline`. Without that file, the codes above apply. With the file, a survivor count at or under the stored count exits 0. An errored mutation still exits 3. A count above the stored count exits at least 1.
 
 ## Work on this repository
 

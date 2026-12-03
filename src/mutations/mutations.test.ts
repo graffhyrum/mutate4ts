@@ -1,7 +1,6 @@
 import { test, expect, describe } from "bun:test";
 import { parseSourceFile } from "../ast.ts";
 import { findAllMutations } from "./registry.ts";
-
 function binarySites(src: string) {
   const sf = parseSourceFile(src, "test.ts");
   const sites = findAllMutations(sf, "test.ts");
@@ -129,6 +128,11 @@ describe("unary mutations", () => {
   test("mutates -expr to expr (remove unary -)", () => {
     const sites = unarySites("function f(x: number) { return -x; }");
     expect(sites).toContainEqual(expect.objectContaining({ originalText: "-x", mutatedText: "x" }));
+  });
+
+  test("ignores unsupported unary operators", () => {
+    const sites = unarySites("function f(x: number) { return +x; }");
+    expect(sites).toHaveLength(0);
   });
 });
 
