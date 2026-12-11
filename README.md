@@ -1,13 +1,6 @@
 <div align="center">
 
-```
-███╗   ███╗██╗   ██╗████████╗███████╗████████╗██╗  ██╗███████╗████████╗
-████╗ ████║██║   ██║╚══██╔══╝██╔════╝╚══██╔══╝██║  ██║██╔════╝╚══██╔══╝
-██╔████╔██║██║   ██║   ██║   █████╗     ██║   ███████║█████╗     ██║
-██║╚██╔╝██║██║   ██║   ██║   ██╔══╝     ██║   ██╔══██║██╔══╝     ██║
-██║ ╚═╝ ██║╚██████╔╝   ██║   ███████╗   ██║   ██║  ██║███████╗   ██║
-╚═╝     ╚═╝ ╚═════╝    ╚═╝   ╚══════╝   ╚═╝   ╚═╝  ╚═╝╚══════╝   ╚═╝   4TS
-```
+<img src="docs/assets/banner.svg" alt="mutate4ts" width="480" height="96">
 
 [![Bun 1.4.5](https://img.shields.io/badge/Bun-1.4.5-f9f1e1?logo=bun)](https://bun.sh)
 [![npm](https://img.shields.io/badge/npm-%40graffhyrum%2Fmutate4ts-cb3837)](https://www.npmjs.com/package/@graffhyrum/mutate4ts)
