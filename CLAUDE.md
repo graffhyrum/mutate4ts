@@ -40,8 +40,6 @@ Bun is the runtime — not Node. Use `Bun.file`, `Bun.$`, `bun:sqlite`, etc. ins
 
 Early-stage project. Source lives in `src/`, compiled output in `dist/`. The `vet` script is the canonical pre-commit quality gate.
 
-The canonical source is `packages/mutate4ts` in the [ts-quality monorepo](https://github.com/graffhyrum/ts-quality). This repository mirrors that package. Keep CLI and test changes in the monorepo, then copy `src/`, `scripts/`, `test/`, `docs/adr/`, and `CHANGELOG.md` here. Keep `LICENSE`, `README.md`, `CLAUDE.md`, the CI workflow, and the root lockfile local to this repository.
-
 ## Toolkit
 
 | Tool | Purpose                      | Key constraint                                                                     |

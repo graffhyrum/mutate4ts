@@ -399,7 +399,7 @@ describe("vet-stop hook process", () => {
     const dir = await mkdtemp(join(tmpdir(), "vet-stop-bigtimeout-"));
     try {
       const script = join(dir, "short.sh");
-      await Bun.write(script, "sleep 1\n");
+      await Bun.write(script, "sleep 0.2\n");
       const started = Date.now();
       const { stdout, exitCode } = await runHook('{"status":"completed"}', `sh ${script}`, {
         MUTATE4TS_VET_TIMEOUT_MS: "3000000000",
