@@ -27,6 +27,7 @@
     "src/**/*.ts",
     "!src/**/*.test.ts",
     "README.md",
+    "docs/assets/banner.svg",
     "CHANGELOG.md",
     "LICENSE"
   ],
