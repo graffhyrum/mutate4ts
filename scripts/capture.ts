@@ -30,17 +30,28 @@ export async function capture(
   argv: readonly string[],
   options: CaptureOptions = {},
 ): Promise<Capture> {
-  const proc = Bun.spawn([...argv], {
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, ...options.env },
-  });
+  let proc: ReturnType<typeof Bun.spawn>;
+  try {
+    proc = Bun.spawn([...argv], {
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, ...options.env },
+    });
+  } catch (err) {
+    if (!isMissingExecutable(err)) throw err;
+    const message = err instanceof Error ? err.message : String(err);
+    return new Capture(127, "", `${message}\n`);
+  }
   const [stdout, stderr, exitCode] = await Promise.all([
     readStream(proc.stdout),
     readStream(proc.stderr),
     proc.exited,
   ]);
   return new Capture(normalizeExitCode(exitCode), stdout, stderr);
+}
+
+function isMissingExecutable(err: unknown): boolean {
+  return err instanceof Error && "code" in err && err.code === "ENOENT";
 }
 
 function normalizeExitCode(exitCode: number | null): number {

@@ -53,7 +53,7 @@ Single test file: `bun test src/path/to/file.test.ts`
 ## Toolchain
 
 - **Coverage**: `bunfig.toml` sets a 0.95 threshold (funcs and lines). Only `.cursor/hooks/vet-stop.ts` (process I/O) is ignored there; `test/vet-stop.test.ts` tests it by spawning it. The pure logic in `.cursor/hooks/vet-stop-lib.ts` is counted.
-- **Agent hook**: `.cursor/hooks.json` runs `bun .cursor/hooks/vet-stop.ts` after each agent turn. Env: `MUTATE4TS_VET_CMD` (override command; split on whitespace, quoted arguments are not supported), `MUTATE4TS_VET_TIMEOUT_MS` (positive integer, capped at 2147483647 ms, default 2700000), `MUTATE4TS_VET_SKIP_NO_CODE=1` (skip when no code paths changed), `MUTATE4TS_VET_SCRUB_ENV=1` (redact secrets in output). Stdin over 1 MiB, not JSON, or not a stop payload is logged and the gate still runs.
+- **Agent hook**: `.cursor/hooks.json` runs `bun .cursor/hooks/vet-stop.ts` after each agent turn. Env: `MUTATE4TS_VET_CMD` (override command; split on whitespace, quoted arguments are not supported), `MUTATE4TS_VET_TIMEOUT_MS` (positive integer, capped at 2147483647 ms, default 2700000), `MUTATE4TS_VET_SKIP_NO_CODE=1` (skip when no code paths changed), `MUTATE4TS_VET_SCRUB_ENV=1` (redact secrets in output). The host timeout in `.cursor/hooks.json` is 2760 seconds, one minute past that default, so a timed-out vet can still emit its follow-up. Stdin over 1 MiB, not JSON, or not a stop payload is logged and the gate still runs.
 - **Formatter**: `bun fmt` (Bun 1.4.5), config in `.oxfmtrc.json`.
 - **Typecheck**: `bun check`. The `typescript` dependency stays for the compiler API.
 - **Linter**: `oxlint` with type-aware checks via `oxlint-tsgolint`.

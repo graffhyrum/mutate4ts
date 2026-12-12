@@ -44,10 +44,25 @@ function waitUntilDead(pid: number, budgetMs: number): boolean {
 }
 
 function isAlive(pid: number): boolean {
+  const state = processState(pid);
+  if (state === "Z" || state === "X") return false;
+  if (state !== undefined) return true;
   try {
     process.kill(pid, 0);
     return true;
   } catch {
     return false;
+  }
+}
+
+function processState(pid: number): string | undefined {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const close = stat.lastIndexOf(")");
+    if (close === -1) return undefined;
+    const state = stat.slice(close + 2).split(" ", 1)[0];
+    return state === undefined || state.length === 0 ? undefined : state;
+  } catch {
+    return undefined;
   }
 }

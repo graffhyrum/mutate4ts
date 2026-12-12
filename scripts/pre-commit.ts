@@ -3,12 +3,13 @@
 // An empty source list must not start a gate: an empty --files-from is a full scan.
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { capture, type Capture } from "./capture.ts";
 
 const SOURCE_EXT = /\.(?:tsx?|mts|cts)$/;
 
 export async function runPreCommit(): Promise<number> {
+  useLocalBin();
   const selected = await capture(["file-selector", "--staged"]);
   if (selected.exitCode !== 0) return report("file-selector", selected);
 
@@ -54,10 +55,23 @@ export async function runPreCommit(): Promise<number> {
 }
 
 export function stagedSource(stdout: string): string[] {
-  return stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && SOURCE_EXT.test(line));
+  return stdout.split("\n").flatMap((raw) => {
+    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    if (line.length === 0 || !SOURCE_EXT.test(line)) return [];
+    return [line];
+  });
+}
+
+function useLocalBin(): void {
+  const bin = join(import.meta.dir, "..", "node_modules", ".bin");
+  const key = process.env.PATH === undefined && process.env.Path !== undefined ? "Path" : "PATH";
+  const current = process.env[key];
+  if (current === undefined || current.length === 0) {
+    process.env[key] = bin;
+    return;
+  }
+  if (current.split(delimiter).includes(bin)) return;
+  process.env[key] = `${bin}${delimiter}${current}`;
 }
 
 function productionSources(source: readonly string[]): string[] {

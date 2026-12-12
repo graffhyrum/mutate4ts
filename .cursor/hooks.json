@@ -4,7 +4,7 @@
     "stop": [
       {
         "command": "bun .cursor/hooks/vet-stop.ts",
-        "timeout": 300,
+        "timeout": 2760,
         "loop_limit": 5
       }
     ]
