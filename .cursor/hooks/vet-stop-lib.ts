@@ -7,7 +7,9 @@ import { type StopHookInput, StopHookInputSchema } from "./hook-schema";
 export const MAX_OUTPUT_CHARS = 12_000;
 // Size check applied after stdin is fully read; it is not a memory cap.
 export const MAX_STDIN_CHARS = 1_048_576;
-export const DEFAULT_VET_TIMEOUT_MS = 280_000;
+// Matches the CI and publish job limit. The self-gate scores every src mutant
+// and does not finish inside a few minutes.
+export const DEFAULT_VET_TIMEOUT_MS = 2_700_000;
 // Largest delay setTimeout accepts (32-bit signed); above it the timer fires after ~1 ms.
 export const MAX_TIMER_MS = 2_147_483_647;
 export const ENV_SKIP_NO_CODE = "MUTATE4TS_VET_SKIP_NO_CODE";
@@ -177,7 +179,7 @@ export function isCodePath(path: string): boolean {
     normalized.startsWith("test/") ||
     normalized.startsWith("scripts/") ||
     normalized.startsWith(".cursor/") ||
-    normalized.startsWith(".grok/") ||
+    normalized.startsWith(".githooks/") ||
     normalized.startsWith(".github/")
   );
 }

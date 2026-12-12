@@ -34,8 +34,9 @@ describe("isCodePath", () => {
     expect(isCodePath("scripts/build.ts")).toBe(true);
     expect(isCodePath(".cursor/hooks/vet-stop.ts")).toBe(true);
     expect(isCodePath(".cursor/hooks.json")).toBe(true);
-    expect(isCodePath(".grok/hooks/vet-stop.json")).toBe(true);
+    expect(isCodePath(".githooks/pre-commit")).toBe(true);
     expect(isCodePath(".github/workflows/ci.yml")).toBe(true);
+    expect(isCodePath(".grok/hooks/vet-stop.json")).toBe(false);
     for (const file of [
       "package.json",
       "tsconfig.json",
@@ -200,7 +201,7 @@ describe("vetTimeoutMs", () => {
     for (const bad of ["", "0", "-5", "1.5", "abc", "10ms", "1e3", "99999999999999999999"]) {
       expect(vetTimeoutMs({ MUTATE4TS_VET_TIMEOUT_MS: bad })).toBe(DEFAULT_VET_TIMEOUT_MS);
     }
-    expect(vetTimeoutMs({})).toBe(280_000);
+    expect(vetTimeoutMs({})).toBe(2_700_000);
   });
 
   test("accepts the timer maximum and rejects anything above it", () => {
