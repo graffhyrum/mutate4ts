@@ -1,8 +1,26 @@
-export type Capture = {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-};
+export class Capture {
+  readonly #exitCode: number;
+  readonly #stdout: string;
+  readonly #stderr: string;
+
+  constructor(exitCode: number, stdout: string, stderr: string) {
+    this.#exitCode = exitCode;
+    this.#stdout = stdout;
+    this.#stderr = stderr;
+  }
+
+  get exitCode(): number {
+    return this.#exitCode;
+  }
+
+  get stdout(): string {
+    return this.#stdout;
+  }
+
+  get stderr(): string {
+    return this.#stderr;
+  }
+}
 
 export type CaptureOptions = {
   readonly env?: Readonly<Record<string, string>>;
@@ -22,7 +40,7 @@ export async function capture(
     readStream(proc.stderr),
     proc.exited,
   ]);
-  return { exitCode: normalizeExitCode(exitCode), stdout, stderr };
+  return new Capture(normalizeExitCode(exitCode), stdout, stderr);
 }
 
 function normalizeExitCode(exitCode: number | null): number {

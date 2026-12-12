@@ -5,24 +5,28 @@ type Step = {
   readonly argv: readonly string[];
 };
 
+// Exact 10-step order. Every step runs; none are skipped.
 const steps: readonly Step[] = [
   { label: "fmt", argv: ["bun", "run", "fmt"] },
   { label: "audit", argv: ["bun", "audit"] },
   { label: "typecheck", argv: ["bun", "run", "typecheck"] },
   { label: "lint", argv: ["bun", "run", "lint"] },
-  { label: "rule-validator", argv: ["bun", "run", "rule-validator"] },
-  { label: "stepdown", argv: ["bun", "run", "stepdown"] },
-  // Tests run again in test:coverage: deliberate (crap needs lcov, the next step prints the table); costs a few seconds.
-  { label: "crap4ts", argv: ["bun", "run", "crap4ts"] },
   { label: "test:coverage", argv: ["bun", "run", "test:coverage"] },
+  { label: "stepdown", argv: ["bun", "run", "stepdown"] },
+  { label: "rule-validator", argv: ["bun", "run", "rule-validator"] },
+  { label: "crap4ts", argv: ["bun", "run", "crap4ts"] },
+  { label: "deslop", argv: ["bun", "run", "deslop"] },
+  { label: "mutate4ts", argv: ["bun", "run", "self-gate"] },
 ];
 
 await runGate(steps);
 
 async function runGate(gateSteps: readonly Step[]): Promise<void> {
   for (const step of gateSteps) {
+    process.stderr.write(`vet: ${step.label}\n`);
     const ok = await runStep(step);
     if (!ok) return;
+    process.stderr.write(`vet: ${step.label} ok\n`);
   }
 }
 

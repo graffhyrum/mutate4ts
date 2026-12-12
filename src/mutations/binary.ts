@@ -1,6 +1,6 @@
 import ts from "typescript";
-import { toMutationSpan, extractOriginalText, getSpanPosition } from "../ast.ts";
-import { adaptMutator } from "./types.ts";
+import { toMutationSpan, extractOriginalText, getSpanPosition } from "../engine/ast/span.ts";
+import { adaptMutator, mutationSite } from "./types.ts";
 import type { MutatorDef, MutationSite } from "./types.ts";
 
 const binarySwaps: ReadonlyMap<ts.SyntaxKind, readonly ts.SyntaxKind[]> = new Map([
@@ -80,7 +80,7 @@ function buildBinarySite(
   const to = operatorText.get(targetKind);
   if (!to) throw new Error(`No operator text for ${targetKind}`);
   const { line, column } = getSpanPosition(sourceFile, span);
-  return {
+  return mutationSite({
     filePath,
     span,
     originalText: from,
@@ -89,7 +89,7 @@ function buildBinarySite(
     description: `Replace ${from} with ${to}`,
     line,
     column,
-  };
+  });
 }
 
 const binaryMutators: readonly MutatorDef<ts.Node>[] = [

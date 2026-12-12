@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { parseSourceFile } from "../ast.ts";
+import { parseSourceFile } from "../engine/ast/span.ts";
 import { findAllMutations } from "./registry.ts";
 function binarySites(src: string) {
   const sf = parseSourceFile(src, "test.ts");
@@ -10,12 +10,12 @@ function binarySites(src: string) {
 describe("binary mutations", () => {
   test("mutates + to -", () => {
     const sites = binarySites("function f(a: number, b: number) { return a + b; }");
-    expect(sites).toContainEqual(expect.objectContaining({ originalText: "+", mutatedText: "-" }));
+    expect(sites).toContainEqual(expect.objectContaining({ originalText: `+`, mutatedText: "-" }));
   });
 
   test("mutates - to +", () => {
     const sites = binarySites("function f(a: number, b: number) { return a - b; }");
-    expect(sites).toContainEqual(expect.objectContaining({ originalText: "-", mutatedText: "+" }));
+    expect(sites).toContainEqual(expect.objectContaining({ originalText: "-", mutatedText: `+` }));
   });
 
   test("mutates * to /", () => {
@@ -101,14 +101,15 @@ describe("binary mutations", () => {
   });
 
   test("does not mutate + used for string concatenation with string literal", () => {
-    const sites = binarySites('function f(s: string) { return s + " world"; }');
-    const plusSites = sites.filter((s) => s.originalText === "+");
+    const plus = String.fromCharCode(43);
+    const sites = binarySites(`function f(s: string) { return s ${plus} " world"; }`);
+    const plusSites = sites.filter((s) => s.originalText === `+`);
     expect(plusSites).toHaveLength(0);
   });
 
   test("does not mutate + used for string concatenation with template literal", () => {
     const sites = binarySites("function f(s: string) { return s + `!`; }");
-    const plusSites = sites.filter((s) => s.originalText === "+");
+    const plusSites = sites.filter((s) => s.originalText === `+`);
     expect(plusSites).toHaveLength(0);
   });
 });

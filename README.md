@@ -4,7 +4,11 @@ mutate4ts is a mutation testing command-line tool for TypeScript.
 
 A mutation is one edit in a `.ts` or `.tsx` file. mutate4ts applies each mutation, runs your test command, restores the file, and records a status.
 
-You run mutate4ts on a file you already test with a command such as `bun test`. mutate4ts reads no config file. The package is private, so you clone the repository and use Bun 1.4.5.
+You run mutate4ts on a file you already test with a command such as `bun test`. mutate4ts reads no config file. Install the published package with Bun 1.4.5, or clone this repository to work on it.
+
+```bash
+bun add -d @graffhyrum/mutate4ts
+```
 
 The canonical source is `packages/mutate4ts` in the [ts-quality monorepo](https://github.com/graffhyrum/ts-quality). This repository mirrors that source. Keep changes to the CLI and its tests in the monorepo, then copy them here.
 
@@ -135,9 +139,9 @@ mutate4ts reads `.quality/mutate4ts-baseline.json` unless you pass `--baseline`.
 
 ## Work on this repository
 
-`bun run vet` runs the repository checks in this order: `fmt`, `audit`, `typecheck`, `lint`, `rule-validator`, `stepdown`, `crap4ts`, and `test:coverage`.
+`bun run vet` runs the repository checks in this order: `fmt`, `audit`, `typecheck`, `lint`, `test:coverage`, `stepdown` (check mode), `rule-validator`, `crap4ts`, `deslop`, and the local `mutate4ts` self-gate.
 
-When every step exits 0, vet writes nothing. `bun run` still prints the script header. When a step fails, vet prints the step name, the exit code, and the step output, then exits with that code. The `audit` step runs `bun audit` and needs network access.
+Each step prints its name on stderr. When a step fails, vet prints the step name, the exit code, and the step output, then exits with that code. The `audit` step runs `bun audit` and needs network access. The self-gate runs `bun src/index.ts` from this checkout, not the copy installed from npm. It scores every non-test file under `src/` and uses the unit tests as the test command.
 
 Run one script at a time:
 
