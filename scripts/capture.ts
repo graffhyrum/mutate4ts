@@ -24,17 +24,48 @@ export class Capture {
 
 export type CaptureOptions = {
   readonly env?: Readonly<Record<string, string>>;
+  readonly live?: boolean;
 };
 
 export async function capture(
   argv: readonly string[],
   options: CaptureOptions = {},
 ): Promise<Capture> {
-  let proc: ReturnType<typeof Bun.spawn>;
+  const proc = spawnCaptured(argv, options);
+  if (proc instanceof Capture) return proc;
+  const [stdout, stderr, exitCode] = await Promise.all([
+    readStream(proc.stdout),
+    readStream(proc.stderr),
+    proc.exited,
+  ]);
+  return new Capture(normalizeExitCode(exitCode), stdout, stderr);
+}
+
+// Live output for a long step. A buffered capture holds the whole log until
+// exit, so a runner shutdown leaves an empty log and a growing buffer.
+export async function stream(
+  argv: readonly string[],
+  options: CaptureOptions = {},
+): Promise<number> {
+  const proc = spawnCaptured(argv, { ...options, live: true });
+  if (proc instanceof Capture) return failedStream(proc);
+  return normalizeExitCode(await proc.exited);
+}
+
+function failedStream(proc: Capture): number {
+  if (proc.stderr.length > 0) process.stderr.write(proc.stderr);
+  return proc.exitCode;
+}
+
+function spawnCaptured(
+  argv: readonly string[],
+  options: CaptureOptions,
+): ReturnType<typeof Bun.spawn> | Capture {
+  const live = options.live === true;
   try {
-    proc = Bun.spawn([...argv], {
-      stdout: "pipe",
-      stderr: "pipe",
+    return Bun.spawn([...argv], {
+      stdout: live ? "inherit" : "pipe",
+      stderr: live ? "inherit" : "pipe",
       env: { ...process.env, ...options.env },
     });
   } catch (err) {
@@ -42,12 +73,6 @@ export async function capture(
     const message = err instanceof Error ? err.message : String(err);
     return new Capture(127, "", `${message}\n`);
   }
-  const [stdout, stderr, exitCode] = await Promise.all([
-    readStream(proc.stdout),
-    readStream(proc.stderr),
-    proc.exited,
-  ]);
-  return new Capture(normalizeExitCode(exitCode), stdout, stderr);
 }
 
 function isMissingExecutable(err: unknown): boolean {
