@@ -1,7 +1,14 @@
 {
+  "$schema": "https://json.schemastore.org/package.json",
   "name": "@graffhyrum/mutate4ts",
   "version": "3.0.0",
   "description": "Mutation testing for TypeScript",
+  "keywords": [
+    "code-quality",
+    "mutation-testing",
+    "testing",
+    "typescript"
+  ],
   "homepage": "https://github.com/graffhyrum/mutate4ts#readme",
   "bugs": {
     "url": "https://github.com/graffhyrum/mutate4ts/issues"
@@ -13,11 +20,14 @@
     "url": "git+https://github.com/graffhyrum/mutate4ts.git"
   },
   "bin": {
-    "mutate4ts": "dist/index.js"
+    "mutate4ts": "src/index.ts"
   },
   "files": [
     "dist/**",
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
     "README.md",
+    "docs/assets/banner.svg",
     "CHANGELOG.md",
     "LICENSE"
   ],
@@ -61,7 +71,7 @@
     "@graffhyrum/file-selector": "^0.2.0",
     "@graffhyrum/rule-validator": "^1.4.0",
     "@graffhyrum/stepdown-rule": "^0.6.0",
-    "@types/bun": "1.3.10",
+    "@types/bun": "^1.4.5",
     "oxlint": "^1.55.0",
     "oxlint-tsgolint": "^0.16.0"
   },
