@@ -1,10 +1,20 @@
-import { capture, stream, type Capture } from "./capture.ts";
+import { Capture, capture, stream } from "./gate/capture.ts";
+
+const HELP = `Usage: bun run vet [--quiet]
+
+Run the quality gates in order and stop at the first non-zero exit.
+
+      --quiet   Print output only from a gate that fails
+  -h, --help    Show this help
+`;
 
 type Step = {
   readonly label: string;
   readonly argv: readonly string[];
   readonly live?: boolean;
 };
+
+type RunArgv = (argv: readonly string[], live: boolean) => Promise<Capture>;
 
 // Exact 10-step order. Every step runs; none are skipped.
 const steps: readonly Step[] = [
@@ -20,36 +30,93 @@ const steps: readonly Step[] = [
   { label: "mutate4ts", argv: ["bun", "run", "self-gate"], live: true },
 ];
 
-await runGate(steps);
+export function stepRows(): readonly (readonly string[])[] {
+  return steps.map(stepRow);
+}
 
-async function runGate(gateSteps: readonly Step[]): Promise<void> {
-  for (const step of gateSteps) {
-    process.stderr.write(`vet: ${step.label}\n`);
-    const ok = await runStep(step);
-    if (!ok) return;
-    process.stderr.write(`vet: ${step.label} ok\n`);
+function stepRow(step: Step): readonly string[] {
+  return [step.label, step.live === true ? "live" : "quiet", ...step.argv];
+}
+
+export async function main(argv: readonly string[]): Promise<number> {
+  return runMain(argv, execute, writeStdout, writeStderr);
+}
+
+export async function runMain(
+  argv: readonly string[],
+  run: RunArgv,
+  writeOut: (text: string) => void,
+  writeErr: (text: string) => void,
+): Promise<number> {
+  if (argv.length > 3) return unknown(argv[3] ?? "", writeErr);
+  const flag = argv[2];
+  if (flag === "--help" || flag === "-h") {
+    writeOut(HELP);
+    return 0;
   }
+  if (flag === "--quiet") return runVet(true, run, writeOut, writeErr);
+  if (flag === undefined) return runVet(false, run, writeOut, writeErr);
+  return unknown(flag, writeErr);
 }
 
-async function runStep(step: Step): Promise<boolean> {
-  if (step.live === true) return runLive(step);
-  const result = await capture(step.argv);
-  if (result.exitCode === 0) return true;
-  reportFailure(step.label, result);
-  process.exitCode = result.exitCode;
-  return false;
+export async function runVet(
+  quiet: boolean,
+  run: RunArgv,
+  writeOut: (text: string) => void,
+  writeErr: (text: string) => void,
+): Promise<number> {
+  for (const step of steps) {
+    const code = await runStep(step, quiet, run, writeOut, writeErr);
+    if (code !== 0) return code;
+  }
+  return 0;
 }
 
-async function runLive(step: Step): Promise<boolean> {
-  const exitCode = await stream(step.argv, { live: true });
-  if (exitCode === 0) return true;
-  process.stderr.write(`vet: step "${step.label}" failed (exit ${exitCode})\n`);
-  process.exitCode = exitCode;
-  return false;
+async function runStep(
+  step: Step,
+  quiet: boolean,
+  run: RunArgv,
+  writeOut: (text: string) => void,
+  writeErr: (text: string) => void,
+): Promise<number> {
+  if (!quiet) writeErr(`vet: ${step.label}\n`);
+  const result = await run(step.argv, step.live === true);
+  if (result.exitCode === 0) {
+    if (!quiet) writeErr(`vet: ${step.label} ok\n`);
+    return 0;
+  }
+  reportFailure(step.label, result, writeOut, writeErr);
+  return result.exitCode;
 }
 
-function reportFailure(label: string, result: Capture): void {
-  process.stderr.write(`vet: step "${label}" failed (exit ${result.exitCode})\n`);
-  if (result.stdout.length > 0) process.stdout.write(result.stdout);
-  if (result.stderr.length > 0) process.stderr.write(result.stderr);
+function reportFailure(
+  label: string,
+  result: Capture,
+  writeOut: (text: string) => void,
+  writeErr: (text: string) => void,
+): void {
+  writeErr(`vet: step "${label}" failed (exit ${result.exitCode})\n`);
+  if (result.stdout.length > 0) writeOut(result.stdout);
+  if (result.stderr.length > 0) writeErr(result.stderr);
 }
+
+function unknown(flag: string, writeErr: (text: string) => void): number {
+  writeErr(`vet: unknown argument ${flag}\n`);
+  return 2;
+}
+
+export async function execute(argv: readonly string[], live: boolean): Promise<Capture> {
+  if (!live) return capture(argv);
+  const exitCode = await stream(argv, { live: true });
+  return new Capture(exitCode, "", "");
+}
+
+function writeStdout(text: string): void {
+  process.stdout.write(text);
+}
+
+function writeStderr(text: string): void {
+  process.stderr.write(text);
+}
+
+if (import.meta.main) process.exit(await main(process.argv));

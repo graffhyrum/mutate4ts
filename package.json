@@ -53,7 +53,7 @@
     "deslop": "deslop-please-ts",
     "self-gate": "bun scripts/self-gate.ts",
     "pre-commit": "bun scripts/pre-commit.ts",
-    "prepare": "bun scripts/install-hooks.ts",
+    "prepare": "bun scripts/setup-hooks.ts",
     "vet": "bun scripts/vet.ts",
     "changeset": "changeset",
     "version-packages": "changeset version",

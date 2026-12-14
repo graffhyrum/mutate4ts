@@ -12,5 +12,5 @@
     "lib": ["ESNext"],
     "types": ["bun"]
   },
-  "include": ["src", "test", "scripts", ".cursor/hooks"]
+  "include": ["src", "test", "scripts"]
 }
