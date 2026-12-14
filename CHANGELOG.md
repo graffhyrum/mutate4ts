@@ -1,5 +1,12 @@
 # mutate4ts
 
+## 3.0.1
+
+### Patch Changes
+
+- 708e3d6: Stop bundling dependencies into dist; smaller package.
+- c4fc3a5: Wire the standalone package to the 10-step vet pipeline, changesets, and npm Trusted Publishing.
+
 ## 3.0.0
 
 ### Major Changes
