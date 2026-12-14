@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { normalizeBaselineKey, UsageError } from "../file-contract/paths/path-key.ts";
 
 export type ReportMode = "human" | "json";
@@ -16,6 +17,8 @@ type ParsedInit = {
   readonly updateBaseline: boolean;
   readonly seed: boolean;
   readonly legacySourceFile: string | undefined;
+  readonly concurrency: number;
+  readonly noCache: boolean;
 };
 
 export class ParsedCli {
@@ -32,6 +35,8 @@ export class ParsedCli {
   readonly #updateBaseline: boolean;
   readonly #seed: boolean;
   readonly #legacySourceFile: string | undefined;
+  readonly #concurrency: number;
+  readonly #noCache: boolean;
 
   constructor(init: ParsedInit) {
     this.#scan = init.scan;
@@ -47,6 +52,8 @@ export class ParsedCli {
     this.#updateBaseline = init.updateBaseline;
     this.#seed = init.seed;
     this.#legacySourceFile = init.legacySourceFile;
+    this.#concurrency = init.concurrency;
+    this.#noCache = init.noCache;
   }
 
   get scan(): boolean {
@@ -88,6 +95,12 @@ export class ParsedCli {
   get legacySourceFile(): string | undefined {
     return this.#legacySourceFile;
   }
+  get concurrency(): number {
+    return this.#concurrency;
+  }
+  get noCache(): boolean {
+    return this.#noCache;
+  }
 }
 
 const PARSED_DEFAULTS: ParsedInit = {
@@ -104,6 +117,8 @@ const PARSED_DEFAULTS: ParsedInit = {
   updateBaseline: false,
   seed: false,
   legacySourceFile: undefined,
+  concurrency: availableParallelism(),
+  noCache: false,
 };
 
 export function parsedCli(overrides: Partial<ParsedInit> = {}): ParsedCli {
@@ -129,6 +144,8 @@ type RawCli = {
   updateBaseline?: boolean;
   seed?: boolean;
   sourceFile?: string;
+  concurrency?: number;
+  noCache?: boolean;
 };
 
 function resolveParsed(raw: RawCli): ParsedCli {
@@ -149,6 +166,8 @@ function resolveParsed(raw: RawCli): ParsedCli {
     updateBaseline: raw.updateBaseline ?? false,
     seed: raw.seed ?? false,
     legacySourceFile: raw.sourceFile,
+    concurrency: raw.concurrency ?? availableParallelism(),
+    noCache: raw.noCache ?? false,
   });
 }
 
@@ -167,9 +186,11 @@ function processArg(args: readonly string[], i: number, result: RawCli): number 
   if (arg === "--verbose") return setBool(result, "verbose", i);
   if (arg === "--update-baseline") return setBool(result, "updateBaseline", i);
   if (arg === "--seed") return setBool(result, "seed", i);
+  if (arg === "--no-cache") return setBool(result, "noCache", i);
   if (arg === "--test-command") return setString(args, result, "testCommand", i);
   if (arg === "--lines") return setLines(args, result, i);
   if (arg === "--timeout-factor") return setNumber(args, result, "timeoutFactor", i);
+  if (arg === "--concurrency") return setConcurrency(args, result, i);
   if (arg === "--files-from") return setString(args, result, "filesFrom", i);
   if (arg === "--renames-from") return setString(args, result, "renamesFrom", i);
   if (arg === "--baseline") return setString(args, result, "baseline", i);
@@ -212,6 +233,16 @@ function setNumber(args: readonly string[], result: RawCli, key: keyof RawCli, i
   if (Number.isNaN(val))
     return exitWithUsage(`Invalid number for --${String(key)}: ${args[i + 1]}`);
   (result as Record<string, unknown>)[key] = val;
+  return i + 2;
+}
+
+function setConcurrency(args: readonly string[], result: RawCli, i: number): number {
+  const raw = args[i + 1];
+  const val = Number(raw);
+  if (raw === undefined || !Number.isInteger(val) || val < 1) {
+    return exitWithUsage(`Invalid number for --concurrency: ${raw}`);
+  }
+  result.concurrency = val;
   return i + 2;
 }
 
@@ -270,6 +301,8 @@ Options:
   --test-command CMD    Test command to run (default: "bun test")
   --lines N,N,...       Restrict mutations to specific lines
   --timeout-factor N    Timeout multiplier for test runs (default: 2)
+  --concurrency N       Parallel mutant workers (default: CPU count)
+  --no-cache            Ignore saved mutant results and run every mutant
   --verbose             Show detailed output
   --help                Show this help message`;
 

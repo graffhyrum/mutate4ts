@@ -28,12 +28,17 @@ export class RunResult {
   }
 }
 
-function runTestCommand(command: readonly string[], timeoutMs: number): RunResult {
+function runTestCommand(
+  command: readonly string[],
+  timeoutMs: number,
+  opts: { readonly cwd?: string } = {},
+): RunResult {
   const result = Bun.spawnSync([...command], {
     timeout: timeoutMs,
     // Own session so a timeout can signal the whole tree, not only the direct child.
     detached: true,
     killSignal: "SIGKILL",
+    cwd: opts.cwd,
   });
   if (result.exitedDueToTimeout) killProcessGroup(result.pid);
   return new RunResult(

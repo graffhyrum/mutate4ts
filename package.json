@@ -48,7 +48,7 @@
     "lint:fix": "oxlint --fix --type-aware",
     "rule-validator": "rule-validator",
     "stepdown": "stepdown-rule analyze",
-    "crap4ts": "bun scripts/crap-gate.ts",
+    "crap4ts": "bun scripts/gate/crap-gate.ts",
     "deslop": "deslop-please-ts",
     "self-gate": "bun scripts/self-gate.ts",
     "pre-commit": "bun scripts/pre-commit.ts",

@@ -19,7 +19,12 @@ function formatErrorMessages(results: readonly MutationResult[]): string[] {
 function formatResult(result: MutationResult): string {
   const loc = `${result.site.filePath}:${result.site.line}`;
   const status = result.outcome.status.toUpperCase();
-  return `  ${status.padEnd(9)} ${loc} ${result.site.description}`;
+  return `  ${status.padEnd(9)} ${loc} ${result.site.description}${coverageSuffix(result.outcome)}`;
+}
+
+export function coverageSuffix(outcome: MutationOutcome): string {
+  if (outcome.status !== "survived" || outcome.reason !== "no-coverage") return "";
+  return " (no coverage)";
 }
 
 function formatSummary(results: readonly MutationResult[]): string {

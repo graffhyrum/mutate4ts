@@ -27,12 +27,17 @@ import {
 import { resolveFileSelection } from "../targeting.ts";
 import { scanFile, readFile } from "../../engine/run/scan.ts";
 import type { ScanError } from "../../engine/run/scan.ts";
-import { runBaseline } from "../../engine/io/baseline.ts";
-import type { BaselineFailedError, SpawnError } from "../../engine/io/baseline.ts";
+import { BaselineFailedError, runBaseline, SpawnError } from "../../engine/io/baseline.ts";
 import { executeMutations } from "../../engine/run/execute.ts";
 import type { MutationResult } from "../../engine/run/execute.ts";
 import type { FileError } from "../../engine/io/file-ops.ts";
-import { formatReport, indentTestOutput } from "../../engine/score/report.ts";
+import { coverageSuffix, formatReport, indentTestOutput } from "../../engine/score/report.ts";
+import { loadResultCache, type ResultCache } from "../../engine/speed/cache.ts";
+import {
+  collectCoverage,
+  isBunTestCommand,
+  type CoverageIndex,
+} from "../../engine/speed/coverage.ts";
 import { computeTimeoutMs } from "../../engine/run/timeout.ts";
 import { fatalOutcome } from "../../engine/score/exit-code.ts";
 import type { MutationSite } from "../../mutations/registry.ts";
@@ -116,21 +121,27 @@ export function buildMultiFileProgram(
     if (targetKeys.length === 0) {
       return agg;
     }
-    const baselineDurationMs = yield* runBaseline(opts.testCommand).pipe(
-      Effect.map((r) => r.durationMs),
+    const prepared = yield* prepareMutationRun(opts);
+    const cache = yield* Effect.promise(() =>
+      loadResultCache(process.cwd(), opts.noCache ? "refresh" : "use"),
     );
-    if (typeof baselineDurationMs !== "number") throw new Error("baseline duration missing");
     for (const key of targetKeys) {
-      yield* mutateOneFile(opts, key, baselineDurationMs, agg, targetKeys.length === 1);
+      yield* mutateOneFile(opts, key, prepared, cache, agg, targetKeys.length === 1);
     }
     return agg;
   });
 }
 
+type PreparedRun = {
+  readonly baselineDurationMs: number;
+  readonly coverage: CoverageIndex | undefined;
+};
+
 function mutateOneFile(
   opts: ParsedCli,
   filePath: string,
-  baselineDurationMs: number,
+  prepared: PreparedRun,
+  cache: ResultCache,
   agg: AggregatedRun,
   singleTarget: boolean,
 ): Effect.Effect<void, FileError | ScanError> {
@@ -141,7 +152,7 @@ function mutateOneFile(
       return;
     }
     const original = yield* readFile(filePath);
-    const timeoutMs = computeTimeoutMs(baselineDurationMs, opts.timeoutFactor);
+    const timeoutMs = computeTimeoutMs(prepared.baselineDurationMs, opts.timeoutFactor);
     if (typeof timeoutMs !== "number") throw new Error("timeout missing");
     const onProgress =
       opts.report === "json" ? () => {} : opts.verbose ? verboseProgress : defaultProgress;
@@ -152,6 +163,11 @@ function mutateOneFile(
       testCommand: opts.testCommand,
       timeoutMs,
       onProgress,
+      concurrency: opts.concurrency,
+      projectRoot: process.cwd(),
+      timeoutFactor: opts.timeoutFactor,
+      cache,
+      ...(prepared.coverage === undefined ? {} : { coverage: prepared.coverage }),
     });
     recordFileResults(agg, filePath, results);
     if (opts.report === "human" && (opts.verbose || singleTarget)) {
@@ -160,6 +176,33 @@ function mutateOneFile(
       });
     }
   });
+}
+
+function prepareMutationRun(
+  opts: ParsedCli,
+): Effect.Effect<PreparedRun, BaselineFailedError | SpawnError> {
+  if (!isBunTestCommand(opts.testCommand)) {
+    return runBaseline(opts.testCommand).pipe(
+      Effect.map((result) => ({ baselineDurationMs: result.durationMs, coverage: undefined })),
+    );
+  }
+  return Effect.tryPromise({
+    try: () =>
+      collectCoverage({
+        projectRoot: process.cwd(),
+        command: opts.testCommand,
+        concurrency: opts.concurrency,
+      }),
+    catch: (cause) => liftCoverageError(cause, opts.testCommand),
+  }).pipe(Effect.map((coverage) => ({ baselineDurationMs: 0, coverage })));
+}
+
+function liftCoverageError(
+  cause: unknown,
+  command: readonly string[],
+): BaselineFailedError | SpawnError {
+  if (cause instanceof BaselineFailedError || cause instanceof SpawnError) return cause;
+  return new SpawnError({ command, cause });
 }
 
 async function finishAfterMutations(
@@ -290,5 +333,6 @@ function verboseProgress(current: number, total: number, result: MutationResult)
 function defaultProgress(current: number, total: number, result: MutationResult): void {
   const status = result.outcome.status.toUpperCase();
   const loc = `${result.site.filePath}:${result.site.line}`;
-  console.log(`[${current}/${total}] ${status} ${loc} ${result.site.description}`);
+  const note = coverageSuffix(result.outcome);
+  console.log(`[${current}/${total}] ${status} ${loc} ${result.site.description}${note}`);
 }

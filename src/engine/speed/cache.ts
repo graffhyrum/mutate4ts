@@ -1,0 +1,116 @@
+import { mkdir, rename } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { type } from "arktype";
+
+const CACHE_VERSION = 1;
+
+const storedOutcome = type({ status: "'killed'", exitCode: "number" })
+  .or({ status: "'survived'", "reason?": "'no-coverage'" })
+  .or({ status: "'timeout'", timeoutMs: "number" })
+  .or({ status: "'error'", message: "string" });
+
+const cacheDocument = type({
+  version: "1",
+  entries: { "[string]": storedOutcome },
+});
+
+const parseCacheDocument = type("string.json.parse").to(cacheDocument);
+
+export type CacheMode = "off" | "use" | "refresh";
+
+export type StoredOutcome = typeof storedOutcome.infer;
+
+export class ResultCache {
+  readonly #path: string | null;
+  readonly #entries: Map<string, StoredOutcome>;
+  #dirty = false;
+
+  constructor(path: string | null, entries: Map<string, StoredOutcome>) {
+    this.#path = path;
+    this.#entries = entries;
+  }
+
+  lookup(key: string): StoredOutcome | null {
+    return this.#entries.get(key) ?? null;
+  }
+
+  remember(key: string, outcome: StoredOutcome): void {
+    if (this.#path === null) return;
+    if (outcome.status === "error" || outcome.status === "timeout") return;
+    this.#entries.set(key, outcome);
+    this.#dirty = true;
+  }
+
+  async flush(): Promise<void> {
+    if (this.#path === null || !this.#dirty) return;
+    const path = this.#path;
+    const body = JSON.stringify({
+      version: CACHE_VERSION,
+      entries: Object.fromEntries(this.#entries),
+    });
+    await enqueueFlush(async () => {
+      await mkdir(dirname(path), { recursive: true });
+      const tmp = `${path}.${process.pid}.tmp`;
+      await Bun.write(tmp, body);
+      await rename(tmp, path);
+    });
+    this.#dirty = false;
+  }
+}
+
+let flushChain: Promise<void> = Promise.resolve();
+
+function enqueueFlush(write: () => Promise<void>): Promise<void> {
+  const run = flushChain.then(write);
+  flushChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+export async function loadResultCache(projectRoot: string, mode: CacheMode): Promise<ResultCache> {
+  if (mode === "off") return new ResultCache(null, new Map());
+  const path = join(projectRoot, ".mutate4ts-cache", "results.json");
+  const entries = mode === "use" ? await readEntries(path) : new Map<string, StoredOutcome>();
+  return new ResultCache(path, entries);
+}
+
+export function mutantKey(input: {
+  readonly filePath: string;
+  readonly start: number;
+  readonly end: number;
+  readonly originalText: string;
+  readonly mutatedText: string;
+  readonly sourceHash: string;
+  readonly testsHash: string;
+  readonly testCommand: string;
+  readonly timeoutFactor: number;
+}): string {
+  return hashContent(
+    JSON.stringify({
+      version: CACHE_VERSION,
+      filePath: input.filePath,
+      start: input.start,
+      end: input.end,
+      originalText: input.originalText,
+      mutatedText: input.mutatedText,
+      sourceHash: input.sourceHash,
+      testsHash: input.testsHash,
+      testCommand: input.testCommand,
+      timeoutFactor: input.timeoutFactor,
+    }),
+  );
+}
+
+export function hashContent(text: string): string {
+  return new Bun.CryptoHasher("sha256").update(text).digest("hex");
+}
+
+async function readEntries(path: string): Promise<Map<string, StoredOutcome>> {
+  const file = Bun.file(path);
+  if (!(await file.exists())) return new Map();
+  const parsed = parseCacheDocument(await file.text());
+  if (parsed instanceof type.errors) return new Map();
+  return new Map(Object.entries(parsed.entries));
+}
