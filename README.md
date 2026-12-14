@@ -7,6 +7,12 @@
 
 **Mutation testing for TypeScript: break the code on purpose, then find out which tests noticed.**
 
+You run mutate4ts on a file you already test with a command such as `bun test`. mutate4ts reads no config file. Install the published package with Bun 1.4.5, or clone this repository to work on it.
+
+```bash
+bun add -d @graffhyrum/mutate4ts
+```
+
 [Quick example](#quick-example) · [Mutation operators](#mutation-operators) · [Exit codes](#exit-codes) · [Baselines](#baselines) · [FAQ](#faq)
 
 </div>
@@ -158,7 +164,7 @@ When one run has several results, the process exits with the highest code. A tim
 
 The CLI reads `.quality/mutate4ts-baseline.json` unless you pass `--baseline`. A missing file leaves the exit codes above in place. When the file exists:
 
-- A survivor count **at or under** the stored count for that file does not fail the run — `computeProcessExit` in `src/file-contract/quality-report.ts` returns 0.
+- A survivor count **at or under** the stored count for that file does not fail the run — `computeProcessExit` in `src/file-contract/report/quality-report.ts` returns 0.
 - An errored mutation still exits 3.
 - A count above the stored count exits at least 1.
 
@@ -166,7 +172,9 @@ The reasoning behind each code is in [the mutation exit-code decision](docs/adr/
 
 ## Develop
 
-`bun run vet` runs `scripts/vet.ts` in this order: `fmt`, `audit`, `typecheck`, `lint`, `rule-validator`, `stepdown`, `crap4ts`, and `test:coverage`. `fmt` writes formatting. `audit` runs `bun audit`, so the gate needs network access. A passing step prints nothing.
+`bun run vet` runs the repository checks in this order: `fmt`, `audit`, `typecheck`, `lint`, `test:coverage`, `stepdown` (check mode), `rule-validator`, `crap4ts`, `deslop`, and the local `mutate4ts` self-gate.
+
+Each step prints its name on stderr. When a step fails, vet prints the step name, the exit code, and the step output, then exits with that code. The `audit` step runs `bun audit` and needs network access. The self-gate runs `bun src/index.ts` from this checkout, not the copy installed from npm. It scores every non-test file under `src/` and uses the unit tests as the test command.
 
 ## Troubleshooting
 

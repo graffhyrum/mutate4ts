@@ -11,9 +11,15 @@ yarn-error.log*
 /.pnp
 .pnp.js
 dist/
+.quality/
 
 .vscode/*
 /.claude/
+.grok/
+.cursorindexingignore
+.specstory/
+.kilocodemodes
+.opencode/
 
 # Dolt database files (added by bd init)
 .beads/

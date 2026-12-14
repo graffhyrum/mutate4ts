@@ -1,5 +1,5 @@
 import ts from "typescript";
-import type { MutationSpan } from "../ast.ts";
+import type { MutationSpan } from "../engine/ast/span.ts";
 
 type MutationCategory =
   | { readonly kind: "binary"; readonly from: string; readonly to: string }
@@ -7,7 +7,70 @@ type MutationCategory =
   | { readonly kind: "literal"; readonly from: string; readonly to: string }
   | { readonly kind: "null-return" };
 
-type MutationSite = {
+export class MutationSite {
+  readonly #filePath: string;
+  readonly #span: MutationSpan;
+  readonly #originalText: string;
+  readonly #mutatedText: string;
+  readonly #category: MutationCategory;
+  readonly #description: string;
+  readonly #line: number;
+  readonly #column: number;
+
+  constructor(init: {
+    readonly filePath: string;
+    readonly span: MutationSpan;
+    readonly originalText: string;
+    readonly mutatedText: string;
+    readonly category: MutationCategory;
+    readonly description: string;
+    readonly line: number;
+    readonly column: number;
+  }) {
+    this.#filePath = init.filePath;
+    this.#span = init.span;
+    this.#originalText = init.originalText;
+    this.#mutatedText = init.mutatedText;
+    this.#category = init.category;
+    this.#description = init.description;
+    this.#line = init.line;
+    this.#column = init.column;
+  }
+
+  get filePath(): string {
+    return this.#filePath;
+  }
+
+  get span(): MutationSpan {
+    return this.#span;
+  }
+
+  get originalText(): string {
+    return this.#originalText;
+  }
+
+  get mutatedText(): string {
+    return this.#mutatedText;
+  }
+
+  get category(): MutationCategory {
+    return this.#category;
+  }
+
+  get description(): string {
+    return this.#description;
+  }
+
+  get line(): number {
+    return this.#line;
+  }
+
+  get column(): number {
+    return this.#column;
+  }
+}
+
+export function mutationSite(init: {
   readonly filePath: string;
   readonly span: MutationSpan;
   readonly originalText: string;
@@ -16,7 +79,9 @@ type MutationSite = {
   readonly description: string;
   readonly line: number;
   readonly column: number;
-};
+}): MutationSite {
+  return new MutationSite(init);
+}
 
 type MutatorDef<T extends ts.Node> = {
   readonly isTarget: (node: ts.Node) => node is T;
@@ -39,4 +104,4 @@ function adaptMutator<T extends ts.Node>(
 }
 
 export { adaptMutator };
-export type { MutationSite, MutationCategory, MutatorDef };
+export type { MutationCategory, MutatorDef };

@@ -40,25 +40,35 @@
   "scripts": {
     "build": "bun run scripts/build.ts",
     "test": "bun test",
-    "test:coverage": "AGENT=1 bun test --coverage",
+    "test:coverage": "AGENT=1 bun test --coverage --coverage-reporter=lcov --coverage-reporter=text",
     "test:watch": "bun test --watch",
     "typecheck": "bun check",
     "fmt": "bun fmt --no-script",
     "fmt:check": "bun fmt --no-script --check",
-    "lint": "bunx oxlint --type-aware",
-    "lint:fix": "bunx oxlint --fix --type-aware",
+    "lint": "oxlint --type-aware",
+    "lint:fix": "oxlint --fix --type-aware",
     "rule-validator": "rule-validator",
-    "stepdown": "stepdown-rule",
+    "stepdown": "stepdown-rule analyze",
     "crap4ts": "bun scripts/crap-gate.ts",
-    "vet": "bun scripts/vet.ts"
+    "deslop": "deslop-please-ts",
+    "self-gate": "bun scripts/self-gate.ts",
+    "pre-commit": "bun scripts/pre-commit.ts",
+    "prepare": "bun scripts/install-hooks.ts",
+    "vet": "bun scripts/vet.ts",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "changeset publish"
   },
   "dependencies": {
     "arktype": "^2.2.0",
-    "effect": "^3.20.0",
+    "effect": "^3.22.1",
     "typescript": "^5.9.3"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.1.0",
     "@graffhyrum/crap4ts": "^2.2.0",
+    "@graffhyrum/deslop-please-ts": "^0.4.0",
+    "@graffhyrum/file-selector": "^0.2.0",
     "@graffhyrum/rule-validator": "^1.4.0",
     "@graffhyrum/stepdown-rule": "^0.6.0",
     "@types/bun": "^1.4.5",
@@ -73,8 +83,15 @@
       "optional": true
     }
   },
+  "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8"
+  },
   "engines": {
     "bun": "^1.4.5"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.4.5",
+  "patchedDependencies": {
+    "@graffhyrum/deslop-please-ts@0.4.0": "patches/@graffhyrum%2Fdeslop-please-ts@0.4.0.patch"
+  }
 }

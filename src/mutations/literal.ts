@@ -1,6 +1,6 @@
 import ts from "typescript";
-import { toMutationSpan, getSpanPosition } from "../ast.ts";
-import { adaptMutator } from "./types.ts";
+import { toMutationSpan, getSpanPosition } from "../engine/ast/span.ts";
+import { adaptMutator, mutationSite } from "./types.ts";
 import type { MutatorDef, MutationSite } from "./types.ts";
 
 function isTrueKeyword(node: ts.Node): node is ts.Node {
@@ -52,7 +52,7 @@ function buildLiteralSite(
 ): MutationSite {
   const span = toMutationSpan(node, sourceFile);
   const { line, column } = getSpanPosition(sourceFile, span);
-  return {
+  return mutationSite({
     filePath,
     span,
     originalText: from,
@@ -61,7 +61,7 @@ function buildLiteralSite(
     description: `Replace ${from} with ${to}`,
     line,
     column,
-  };
+  });
 }
 
 const literalMutators: readonly MutatorDef<ts.Node>[] = [

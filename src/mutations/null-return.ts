@@ -1,6 +1,6 @@
 import ts from "typescript";
-import { toMutationSpan, extractOriginalText, getSpanPosition } from "../ast.ts";
-import { adaptMutator } from "./types.ts";
+import { toMutationSpan, extractOriginalText, getSpanPosition } from "../engine/ast/span.ts";
+import { adaptMutator, mutationSite } from "./types.ts";
 import type { MutatorDef, MutationSite } from "./types.ts";
 
 function isReturnStatement(node: ts.Node): node is ts.ReturnStatement {
@@ -53,7 +53,7 @@ function buildNullSite(
   const span = toMutationSpan(expression, sourceFile);
   const original = extractOriginalText(sourceFile, span);
   const { line, column } = getSpanPosition(sourceFile, span);
-  return {
+  return mutationSite({
     filePath,
     span,
     originalText: original,
@@ -62,7 +62,7 @@ function buildNullSite(
     description,
     line,
     column,
-  };
+  });
 }
 
 function isAlreadyNull(node: ts.Expression): boolean {

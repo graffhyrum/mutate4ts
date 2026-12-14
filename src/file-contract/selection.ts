@@ -1,6 +1,6 @@
-import { hasExplicitListExtension } from "./extensions.ts";
-import { comparePath } from "./path-key.ts";
-import { pathExists } from "./read-inputs.ts";
+import { hasExplicitListExtension } from "./paths/extensions.ts";
+import { comparePath } from "./paths/path-key.ts";
+import { pathExists } from "./paths/read-inputs.ts";
 
 export type SelectionMode = "full" | "scoped";
 

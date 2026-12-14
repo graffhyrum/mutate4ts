@@ -14,9 +14,9 @@ permissions:
 
 jobs:
   vet:
-    name: Lint, typecheck, and test
+    name: Quality gate
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,29 +28,5 @@ jobs:
         with:
           bun-version: "1.4.5"
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Format check
-        run: bun run fmt:check
-
-      - name: Audit
-        run: bun audit
-
-      - name: Typecheck
-        run: bun run typecheck
-
-      - name: Lint
-        run: bun run lint
-
-      - name: Rule validator
-        run: bun run rule-validator
-
-      - name: Stepdown rule
-        run: bun run stepdown
-
-      - name: CRAP gate
-        run: bun run crap4ts
-
-      - name: Test with coverage
-        run: bun run test:coverage
+      - name: Install and vet
+        run: bun install --frozen-lockfile && bun run vet

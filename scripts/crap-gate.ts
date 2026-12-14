@@ -1,13 +1,5 @@
 import { capture, type Capture } from "./capture.ts";
 
-const coverage = await capture(
-  ["bun", "test", "--coverage", "--coverage-reporter=lcov", "--coverage-reporter=text"],
-  {
-    env: { AGENT: "1" },
-  },
-);
-if (coverage.exitCode !== 0) fail("coverage", coverage);
-
 const score = await capture([
   "crap4ts",
   "-c",

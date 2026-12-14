@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { walkAst } from "../ast.ts";
+import { walkAst } from "../engine/ast/span.ts";
 import { binaryMutators } from "./binary.ts";
 import { unaryMutators } from "./unary.ts";
 import { literalMutators } from "./literal.ts";

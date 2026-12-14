@@ -1,6 +1,6 @@
 import ts from "typescript";
-import { toMutationSpan, getSpanPosition } from "../ast.ts";
-import { adaptMutator } from "./types.ts";
+import { toMutationSpan, getSpanPosition } from "../engine/ast/span.ts";
+import { adaptMutator, mutationSite } from "./types.ts";
 import type { MutatorDef, MutationSite } from "./types.ts";
 
 function isPrefixUnary(node: ts.Node): node is ts.PrefixUnaryExpression {
@@ -29,7 +29,7 @@ function buildUnaryRemovalSite(
   const span = toMutationSpan(node, sourceFile);
   const operandText = node.operand.getText(sourceFile);
   const { line, column } = getSpanPosition(sourceFile, span);
-  return {
+  return mutationSite({
     filePath,
     span,
     originalText: `${operator}${operandText}`,
@@ -38,7 +38,7 @@ function buildUnaryRemovalSite(
     description,
     line,
     column,
-  };
+  });
 }
 
 const unaryMutators: readonly MutatorDef<ts.Node>[] = [adaptMutator(isPrefixUnary, mutateUnary)];

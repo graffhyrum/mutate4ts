@@ -8,5 +8,7 @@ test("index entry runs main for subprocess invocation", async () => {
     stdout: "pipe",
     stderr: "pipe",
   });
+  const stdout = await new Response(proc.stdout).text();
   expect(await proc.exited).toBe(0);
+  expect(stdout).toContain("Usage: mutate4ts");
 });
