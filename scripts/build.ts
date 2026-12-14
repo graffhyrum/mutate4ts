@@ -6,8 +6,8 @@ const result = await Bun.build({
   target: "bun",
   minify: true,
   sourcemap: "external",
-  // Keep runtime deps external — npm install handles them
-  external: ["typescript", "arktype"],
+  // Bare imports stay in node_modules: dependencies and peerDependencies.
+  packages: "external",
 });
 
 if (!result.success) {
