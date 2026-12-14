@@ -1,0 +1,10 @@
+#!/usr/bin/env bun
+const result = Bun.spawnSync(
+  ["bun", "scripts/gate/pre-push.ts", "pre-merge-commit"],
+  {
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  },
+);
+process.exit(result.exitCode ?? 1);

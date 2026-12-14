@@ -11,6 +11,7 @@ yarn-error.log*
 /.pnp
 .pnp.js
 dist/
+.vet-metrics.jsonl
 .quality/
 
 .vscode/*

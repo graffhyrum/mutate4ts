@@ -1,4 +1,7 @@
 #!/usr/bin/env bun
-import { runPreCommit } from "../scripts/pre-commit.ts";
-
-process.exit(await runPreCommit());
+const result = Bun.spawnSync(["bun", "scripts/pre-commit.ts"], {
+  stdin: "inherit",
+  stdout: "inherit",
+  stderr: "inherit",
+});
+process.exit(result.exitCode ?? 1);
