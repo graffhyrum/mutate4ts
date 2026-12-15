@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "files": {
+    "src/cli/options.ts": 8,
+    "src/cli/run/prepare.ts": 1,
+    "src/cli/run/run.ts": 5,
+    "src/engine/run/execute.ts": 46,
+    "src/engine/run/runner.ts": 5,
+    "src/engine/score/count.ts": 2,
+    "src/engine/score/exit-code.ts": 1,
+    "src/engine/score/report.ts": 1,
+    "src/engine/score/result.ts": 16,
+    "src/engine/speed/bun-args.ts": 12,
+    "src/engine/speed/cache.ts": 11,
+    "src/engine/speed/coverage.ts": 30,
+    "src/engine/speed/sandbox.ts": 13,
+    "src/engine/speed/work.ts": 7,
+    "src/file-contract/baseline/document.ts": 10,
+    "src/file-contract/baseline/update.ts": 5,
+    "src/file-contract/paths/path-key.ts": 8,
+    "src/file-contract/paths/read-inputs.ts": 6,
+    "src/file-contract/report/quality-report.ts": 3,
+    "src/file-contract/report/types.ts": 1,
+    "src/mutations/types.ts": 2
+  }
+}

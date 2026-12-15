@@ -27,13 +27,14 @@ import {
 import { resolveFileSelection } from "../targeting.ts";
 import { scanFile, readFile } from "../../engine/run/scan.ts";
 import type { ScanError } from "../../engine/run/scan.ts";
-import { runBaseline } from "../../engine/io/baseline.ts";
 import type { BaselineFailedError, SpawnError } from "../../engine/io/baseline.ts";
 import { executeMutations } from "../../engine/run/execute.ts";
 import type { MutationResult } from "../../engine/run/execute.ts";
 import type { FileError } from "../../engine/io/file-ops.ts";
-import { formatReport, indentTestOutput } from "../../engine/score/report.ts";
+import { coverageSuffix, formatReport, indentTestOutput } from "../../engine/score/report.ts";
+import { loadResultCache, type ResultCache } from "../../engine/speed/cache.ts";
 import { computeTimeoutMs } from "../../engine/run/timeout.ts";
+import { prepareMutationRun, type PreparedRun } from "./prepare.ts";
 import { fatalOutcome } from "../../engine/score/exit-code.ts";
 import type { MutationSite } from "../../mutations/registry.ts";
 import {
@@ -113,15 +114,13 @@ export function buildMultiFileProgram(
 ): Effect.Effect<AggregatedRun, FileError | ScanError | BaselineFailedError | SpawnError> {
   return Effect.gen(function* () {
     const agg = createAggregatedRun();
-    if (targetKeys.length === 0) {
-      return agg;
-    }
-    const baselineDurationMs = yield* runBaseline(opts.testCommand).pipe(
-      Effect.map((r) => r.durationMs),
+    if (targetKeys.length === 0) return agg;
+    const prepared = yield* prepareMutationRun(opts);
+    const cache = yield* Effect.promise(() =>
+      loadResultCache(process.cwd(), opts.noCache ? "refresh" : "use"),
     );
-    if (typeof baselineDurationMs !== "number") throw new Error("baseline duration missing");
     for (const key of targetKeys) {
-      yield* mutateOneFile(opts, key, baselineDurationMs, agg, targetKeys.length === 1);
+      yield* mutateOneFile(opts, key, prepared, cache, agg, targetKeys.length === 1);
     }
     return agg;
   });
@@ -130,7 +129,8 @@ export function buildMultiFileProgram(
 function mutateOneFile(
   opts: ParsedCli,
   filePath: string,
-  baselineDurationMs: number,
+  prepared: PreparedRun,
+  cache: ResultCache,
   agg: AggregatedRun,
   singleTarget: boolean,
 ): Effect.Effect<void, FileError | ScanError> {
@@ -141,8 +141,8 @@ function mutateOneFile(
       return;
     }
     const original = yield* readFile(filePath);
+    const [baselineDurationMs, coverage] = prepared;
     const timeoutMs = computeTimeoutMs(baselineDurationMs, opts.timeoutFactor);
-    if (typeof timeoutMs !== "number") throw new Error("timeout missing");
     const onProgress =
       opts.report === "json" ? () => {} : opts.verbose ? verboseProgress : defaultProgress;
     const results = yield* executeMutations({
@@ -152,12 +152,15 @@ function mutateOneFile(
       testCommand: opts.testCommand,
       timeoutMs,
       onProgress,
+      concurrency: opts.concurrency,
+      projectRoot: process.cwd(),
+      timeoutFactor: opts.timeoutFactor,
+      cache,
+      ...(coverage === undefined ? {} : { coverage }),
     });
     recordFileResults(agg, filePath, results);
     if (opts.report === "human" && (opts.verbose || singleTarget)) {
-      yield* Effect.sync(() => {
-        console.log(`\n${formatReport(results)}`);
-      });
+      yield* Effect.sync(() => console.log(`\n${formatReport(results)}`));
     }
   });
 }
@@ -224,7 +227,6 @@ export async function runScanMode(opts: ParsedCli, targetKeys: readonly string[]
       process.exit(exitCode);
     }
     const sites = exit.value;
-    if (typeof totalSites !== "number") throw new Error("site count missing");
     totalSites += sites.length;
     if (targetKeys.length === 1) {
       printScanResults(sites);
@@ -290,5 +292,6 @@ function verboseProgress(current: number, total: number, result: MutationResult)
 function defaultProgress(current: number, total: number, result: MutationResult): void {
   const status = result.outcome.status.toUpperCase();
   const loc = `${result.site.filePath}:${result.site.line}`;
-  console.log(`[${current}/${total}] ${status} ${loc} ${result.site.description}`);
+  const note = coverageSuffix(result);
+  console.log(`[${current}/${total}] ${status} ${loc} ${result.site.description}${note}`);
 }

@@ -28,12 +28,17 @@ export class RunResult {
   }
 }
 
-function runTestCommand(command: readonly string[], timeoutMs: number): RunResult {
+function runTestCommand(
+  command: readonly string[],
+  timeoutMs: number,
+  opts: { readonly cwd?: string } = {},
+): RunResult {
   const result = Bun.spawnSync([...command], {
     timeout: timeoutMs,
     // Own session so a timeout can signal the whole tree, not only the direct child.
     detached: true,
     killSignal: "SIGKILL",
+    cwd: opts.cwd,
   });
   if (result.exitedDueToTimeout) killProcessGroup(result.pid);
   return new RunResult(
@@ -44,7 +49,40 @@ function runTestCommand(command: readonly string[], timeoutMs: number): RunResul
   );
 }
 
-function killProcessGroup(pid: number): void {
+export async function runTestCommandAsync(
+  command: readonly string[],
+  timeoutMs: number,
+  opts: { readonly cwd?: string } = {},
+): Promise<RunResult> {
+  const proc = Bun.spawn([...command], {
+    cwd: opts.cwd,
+    detached: true,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      killProcessGroup(proc.pid);
+      resolve();
+    }, timeoutMs);
+  });
+  try {
+    await Promise.race([proc.exited.then(() => undefined), expired]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+  if (timedOut) await Promise.allSettled([proc.exited]);
+  const [stdout, stderr] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ]);
+  return new RunResult(timedOut ? 1 : (proc.exitCode ?? 1), timedOut, stdout, stderr);
+}
+
+export function killProcessGroup(pid: number): void {
   try {
     process.kill(-pid, "SIGKILL");
   } catch (err) {
@@ -52,7 +90,7 @@ function killProcessGroup(pid: number): void {
   }
 }
 
-function isMissingProcess(err: unknown): boolean {
+export function isMissingProcess(err: unknown): boolean {
   return err instanceof Error && "code" in err && err.code === "ESRCH";
 }
 

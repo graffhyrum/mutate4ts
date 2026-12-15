@@ -13,6 +13,7 @@ yarn-error.log*
 dist/
 .vet-metrics.jsonl
 .quality/
+.mutate4ts-cache/
 
 .vscode/*
 /.claude/

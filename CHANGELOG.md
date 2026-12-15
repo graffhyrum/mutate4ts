@@ -1,5 +1,30 @@
 # mutate4ts
 
+## 3.1.1
+
+### Patch Changes
+
+- 43fa67f: Allow the CI-measured survivor counts in the local self-gate baseline.
+
+## 3.1.0
+
+### Minor Changes
+
+- 93ff592: Document coverage-scoped parallel mutation runs, `--concurrency`, `--no-cache`, and `(no coverage)` survivors.
+- 93ff592: Run mutants in parallel worker copies, select only covering test files for `bun test`, report uncovered mutants as survived, and cache results for repeat runs.
+
+### Patch Changes
+
+- 93ff592: Add a benchmark harness that compares old and new engine outcomes and wall time.
+- 93ff592: Keep root-level coverage output out of sandbox copies and test discovery, and move the lcov parser into its own module.
+
+## 3.0.1
+
+### Patch Changes
+
+- 708e3d6: Stop bundling dependencies into dist; smaller package.
+- c4fc3a5: Wire the standalone package to the 10-step vet pipeline, changesets, and npm Trusted Publishing.
+
 ## 3.0.0
 
 ### Major Changes

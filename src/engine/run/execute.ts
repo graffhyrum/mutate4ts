@@ -1,127 +1,259 @@
 import { Effect } from "effect";
+import { join } from "node:path";
 import type { MutationSite } from "../../mutations/registry.ts";
 import { applyMutation } from "../ast/apply.ts";
-import { writeTemporaryMutation, restoreOriginal } from "../io/file-ops.ts";
-import type { FileError } from "../io/file-ops.ts";
-import { runTestCommand } from "./runner.ts";
+import {
+  fromStored,
+  MutationResult,
+  mutationResult,
+  uncoveredOutcome,
+  type MutationOutcome,
+} from "../score/result.ts";
+import { hashContent, loadResultCache, type ResultCache } from "../speed/cache.ts";
+import type { CoverageIndex } from "../speed/coverage.ts";
+import { createSandbox, type ProjectSandbox } from "../speed/sandbox.ts";
+import { buildPlan, restoreFile, writeMutant } from "../speed/work.ts";
+import { runTestCommandAsync } from "./runner.ts";
+import { computeTimeoutMs } from "./timeout.ts";
 
-type MutationOutcome =
-  | { readonly status: "killed"; readonly exitCode: number }
-  | { readonly status: "survived" }
-  | { readonly status: "timeout"; readonly timeoutMs: number }
-  | { readonly status: "error"; readonly message: string };
+export type Plan = {
+  readonly command: readonly string[];
+  readonly timeoutMs: number;
+  readonly uncovered: boolean;
+  readonly key: string;
+};
 
-export class MutationResult {
-  readonly #site: MutationSite;
-  readonly #outcome: MutationOutcome;
-  readonly #durationMs: number;
-  readonly #testOutput: string;
-
-  constructor(
-    site: MutationSite,
-    outcome: MutationOutcome,
-    durationMs: number,
-    testOutput: string,
-  ) {
-    this.#site = site;
-    this.#outcome = outcome;
-    this.#durationMs = durationMs;
-    this.#testOutput = testOutput;
-  }
-
-  get site(): MutationSite {
-    return this.#site;
-  }
-
-  get outcome(): MutationOutcome {
-    return this.#outcome;
-  }
-
-  get durationMs(): number {
-    return this.#durationMs;
-  }
-
-  get testOutput(): string {
-    return this.#testOutput;
-  }
-}
-
-export function mutationResult(init: {
-  readonly site: MutationSite;
-  readonly outcome: MutationOutcome;
-  readonly durationMs: number;
-  readonly testOutput: string;
-}): MutationResult {
-  return new MutationResult(init.site, init.outcome, init.durationMs, init.testOutput);
-}
-
-export function outcomeErrorText(outcome: MutationOutcome): string | null {
-  if (outcome.status !== "error") return null;
-  return outcome.message;
-}
-
-type ExecuteOptions = {
+export type ExecuteOptions = {
   readonly sites: readonly MutationSite[];
   readonly filePath: string;
   readonly originalSource: string;
   readonly testCommand: readonly string[];
   readonly timeoutMs: number;
   readonly onProgress: (current: number, total: number, result: MutationResult) => void;
+  readonly concurrency?: number;
+  readonly projectRoot?: string;
+  readonly coverage?: CoverageIndex;
+  readonly timeoutFactor?: number;
+  readonly cache?: ResultCache;
 };
 
 function executeMutations(opts: ExecuteOptions): Effect.Effect<readonly MutationResult[], never> {
-  return Effect.forEach(
-    Array.from(opts.sites.entries()),
-    ([index, site]) =>
-      runSingleMutation(opts, site).pipe(
-        Effect.tap((r) => Effect.sync(() => opts.onProgress(index + 1, opts.sites.length, r))),
-        Effect.catchAll((err) => Effect.succeed(buildErrorResult(site, err))),
-      ),
-    { concurrency: 1 },
-  );
+  return Effect.promise(() => runMutants(opts));
 }
 
-function runSingleMutation(
-  opts: ExecuteOptions,
-  site: MutationSite,
-): Effect.Effect<MutationResult, FileError> {
-  const mutated = applyMutation(opts.originalSource, site.span, site.mutatedText);
-  return Effect.acquireUseRelease(
-    writeTemporaryMutation(opts.filePath, mutated),
-    () => useMutation(opts, site),
-    (_res, _exit) => Effect.uninterruptible(releaseMutation(opts.filePath, opts.originalSource)),
-  );
-}
-
-function useMutation(
-  opts: ExecuteOptions,
-  site: MutationSite,
-): Effect.Effect<MutationResult, never> {
-  return Effect.sync(() => {
-    try {
-      const start = performance.now();
-      const r = classifyRun(opts.testCommand, opts.timeoutMs);
-      return new MutationResult(site, r.outcome, performance.now() - start, r.testOutput);
-    } catch (err) {
-      return buildErrorResult(site, err);
+async function runMutants(opts: ExecuteOptions): Promise<readonly MutationResult[]> {
+  const root = opts.projectRoot ?? process.cwd();
+  const cache = opts.cache ?? (await loadResultCache(root, "off"));
+  const base = {
+    root,
+    filePath: opts.filePath,
+    originalSource: opts.originalSource,
+    testCommand: opts.testCommand,
+    timeoutMs: opts.timeoutMs,
+    timeoutFactor: opts.timeoutFactor ?? 2,
+    coverage: opts.coverage,
+    sourceHash: hashContent(opts.originalSource),
+    testHashes: new Map<string, string>(),
+  };
+  const plans: Plan[] = [];
+  for (const site of opts.sites) plans.push(await buildPlan({ ...base, site }));
+  const results = new Array<MutationResult>(opts.sites.length);
+  const pending: number[] = [];
+  const state = { finished: 0 };
+  for (let index = 0; index < plans.length; index++) {
+    const site = opts.sites[index];
+    const plan = plans[index];
+    if (site === undefined || plan === undefined) continue;
+    const done = immediateResult(site, plan, cache);
+    if (done === null) {
+      pending.push(index);
+      continue;
     }
-  });
+    results[index] = done;
+    state.finished += 1;
+    opts.onProgress(state.finished, opts.sites.length, done);
+  }
+  if (pending.length > 0) await runPending(opts, cache, plans, results, pending, state);
+  await cache.flush();
+  return results;
 }
 
-function releaseMutation(filePath: string, original: string): Effect.Effect<void, never> {
-  return restoreOriginal(filePath, original).pipe(Effect.catchAll(Effect.die));
+function immediateResult(
+  site: MutationSite,
+  plan: Plan,
+  cache: ResultCache,
+): MutationResult | null {
+  const cached = cache.lookup(plan.key);
+  if (cached !== null && cached.status !== "timeout" && cached.status !== "error")
+    return fromStored(site, cached);
+  if (!plan.uncovered) return null;
+  const result = new MutationResult(site, uncoveredOutcome(), 0, "no coverage");
+  cache.remember(plan.key, { status: "survived", reason: "no-coverage" });
+  return result;
 }
 
-function classifyRun(
-  testCommand: readonly string[],
+async function runPending(
+  opts: ExecuteOptions,
+  cache: ResultCache,
+  plans: readonly Plan[],
+  results: MutationResult[],
+  pending: readonly number[],
+  state: { finished: number },
+): Promise<void> {
+  const root = opts.projectRoot ?? process.cwd();
+  const count = Math.max(1, Math.min(opts.concurrency ?? 1, pending.length));
+  const template = await createSandbox(root);
+  const workers: ProjectSandbox[] = [];
+  try {
+    for (let i = 0; i < count; i++) workers.push(await template.duplicate());
+    const cursor = { next: 0 };
+    const errors: unknown[] = [];
+    await Promise.all(
+      workers.map(async (worker) => {
+        try {
+          await drainWorker(worker, cursor, opts, cache, plans, results, pending, state);
+        } catch (err) {
+          errors.push(err);
+        }
+      }),
+    );
+    const failure = errors[0];
+    if (failure !== undefined) throw failure;
+  } finally {
+    await Promise.all(workers.map((worker) => worker.remove()));
+    await template.remove();
+  }
+}
+
+async function drainWorker(
+  worker: ProjectSandbox,
+  cursor: { next: number },
+  opts: ExecuteOptions,
+  cache: ResultCache,
+  plans: readonly Plan[],
+  results: MutationResult[],
+  pending: readonly number[],
+  state: { finished: number },
+): Promise<void> {
+  for (;;) {
+    const slot = cursor.next;
+    cursor.next += 1;
+    if (slot >= pending.length) return;
+    await runSlot(opts, cache, plans, results, pending, state, worker, slot);
+  }
+}
+
+async function runSlot(
+  opts: ExecuteOptions,
+  cache: ResultCache,
+  plans: readonly Plan[],
+  results: MutationResult[],
+  pending: readonly number[],
+  state: { finished: number },
+  worker: ProjectSandbox,
+  slot: number,
+): Promise<void> {
+  const index = pending[slot];
+  if (index === undefined) return;
+  const site = opts.sites[index];
+  const plan = plans[index];
+  if (site === undefined || plan === undefined) return;
+  const result = await applyAndRun(opts, worker, site, plan.command, plan.timeoutMs);
+  const stored = result.toStored();
+  if (stored !== null) cache.remember(plan.key, stored);
+  results[index] = result;
+  state.finished += 1;
+  opts.onProgress(state.finished, opts.sites.length, result);
+}
+
+async function applyAndRun(
+  opts: ExecuteOptions,
+  worker: ProjectSandbox,
+  site: MutationSite,
+  command: readonly string[],
   timeoutMs: number,
-): { outcome: MutationOutcome; testOutput: string } {
-  const run = runTestCommand(testCommand, timeoutMs);
-  const testOutput = [run.stdout, run.stderr].filter(Boolean).join("\n").trim();
-  if (run.timedOut) return { outcome: { status: "timeout", timeoutMs }, testOutput };
-  if (run.exitCode !== 0)
-    return { outcome: { status: "killed", exitCode: run.exitCode }, testOutput };
-  return { outcome: { status: "survived" }, testOutput };
+): Promise<MutationResult> {
+  const dest = worker.mappedPath(opts.filePath);
+  const mutated = applyMutation(opts.originalSource, site.span, site.mutatedText);
+  try {
+    await writeMutant(opts.filePath, dest, mutated);
+  } catch (err) {
+    return buildErrorResult(site, err);
+  }
+  try {
+    return await classifyWritten(opts, worker, site, command, timeoutMs);
+  } finally {
+    await restoreFile(dest, opts.originalSource, opts.filePath);
+  }
+}
+
+async function classifyWritten(
+  opts: ExecuteOptions,
+  worker: ProjectSandbox,
+  site: MutationSite,
+  command: readonly string[],
+  timeoutMs: number,
+): Promise<MutationResult> {
+  const started = performance.now();
+  try {
+    const run = await runTestCommandAsync(command, timeoutMs, { cwd: worker.root });
+    const testOutput = [run.stdout, run.stderr]
+      .filter((part) => part.length > 0)
+      .join("\n")
+      .trim();
+    const durationMs = performance.now() - started;
+    if (run.timedOut)
+      return new MutationResult(site, { status: "timeout", timeoutMs }, durationMs, testOutput);
+    if (run.exitCode !== 0)
+      return new MutationResult(
+        site,
+        { status: "killed", exitCode: run.exitCode },
+        durationMs,
+        testOutput,
+      );
+    return (
+      (await confirmFullSuite(opts, worker, site)) ??
+      new MutationResult(site, { status: "survived" }, durationMs, testOutput)
+    );
+  } catch (err) {
+    return buildErrorResult(site, err);
+  }
+}
+
+async function confirmFullSuite(
+  opts: ExecuteOptions,
+  worker: ProjectSandbox,
+  site: MutationSite,
+): Promise<MutationResult | null> {
+  const root = opts.projectRoot ?? process.cwd();
+  const factor = opts.timeoutFactor ?? 2;
+  const timeoutMs =
+    opts.coverage === undefined
+      ? opts.timeoutMs
+      : Math.max(opts.timeoutMs, computeTimeoutMs(opts.coverage.totalDurationMs(), factor));
+  const sourceBunfig = await Bun.file(join(root, "bunfig.toml"))
+    .text()
+    .catch(() => null);
+  const sandboxBunfigPath = join(worker.root, "bunfig.toml");
+  const relaxed = await Bun.file(sandboxBunfigPath)
+    .text()
+    .catch(() => null);
+  if (sourceBunfig === null || relaxed === null || sourceBunfig === relaxed) return null;
+  await Bun.write(sandboxBunfigPath, sourceBunfig);
+  try {
+    const run = await runTestCommandAsync(opts.testCommand, timeoutMs, { cwd: worker.root });
+    const testOutput = [run.stdout, run.stderr]
+      .filter((part) => part.length > 0)
+      .join("\n")
+      .trim();
+    if (run.timedOut)
+      return new MutationResult(site, { status: "timeout", timeoutMs }, 0, testOutput);
+    if (run.exitCode !== 0)
+      return new MutationResult(site, { status: "killed", exitCode: run.exitCode }, 0, testOutput);
+    return null;
+  } finally {
+    await Bun.write(sandboxBunfigPath, relaxed);
+  }
 }
 
 function buildErrorResult(site: MutationSite, err: unknown): MutationResult {
@@ -130,4 +262,5 @@ function buildErrorResult(site: MutationSite, err: unknown): MutationResult {
 }
 
 export { executeMutations };
-export type { MutationOutcome, ExecuteOptions };
+export { mutationResult, MutationResult };
+export type { MutationOutcome };
