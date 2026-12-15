@@ -145,6 +145,18 @@ describe("CoverageIndex", () => {
     });
   });
 
+  test("totalDurationMs sums all selected test durations", () => {
+    const index = new CoverageIndex(
+      "/project",
+      new Map(),
+      new Map([
+        ["src/a.test.ts", 120],
+        ["src/b.test.ts", 80],
+      ]),
+    );
+    expect(index.totalDurationMs()).toBe(200);
+  });
+
   describe("durationMs", () => {
     test("the budget sums the selected test durations", () => {
       expect(index.durationMs(["src/a.test.ts"])).toBe(120);
@@ -294,6 +306,21 @@ describe("collectCoverage", () => {
       expect(index.coveringTests("src/target.ts", [99])).toEqual([]);
       expect(index.durationMs(["a.test.ts"])).toBeGreaterThan(0);
       expect(index.durationMs(["missing.test.ts"])).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a missing test executable is reported as a spawn error", async () => {
+    const root = tinyTestProject();
+    try {
+      await expect(
+        collectCoverage({
+          projectRoot: root,
+          command: ["mutate4ts-missing-test-executable"],
+          concurrency: 1,
+        }),
+      ).rejects.toThrow("could not run mutate4ts-missing-test-executable");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

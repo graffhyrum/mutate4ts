@@ -74,13 +74,7 @@ export async function runTestCommandAsync(
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
-  if (timedOut) {
-    try {
-      await proc.exited;
-    } catch {
-      // A killed child can reject its exit promise; the timeout result still stands.
-    }
-  }
+  if (timedOut) await Promise.allSettled([proc.exited]);
   const [stdout, stderr] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
@@ -88,7 +82,7 @@ export async function runTestCommandAsync(
   return new RunResult(timedOut ? 1 : (proc.exitCode ?? 1), timedOut, stdout, stderr);
 }
 
-function killProcessGroup(pid: number): void {
+export function killProcessGroup(pid: number): void {
   try {
     process.kill(-pid, "SIGKILL");
   } catch (err) {
@@ -96,7 +90,7 @@ function killProcessGroup(pid: number): void {
   }
 }
 
-function isMissingProcess(err: unknown): boolean {
+export function isMissingProcess(err: unknown): boolean {
   return err instanceof Error && "code" in err && err.code === "ESRCH";
 }
 

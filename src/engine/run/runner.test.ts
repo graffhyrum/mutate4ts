@@ -2,7 +2,12 @@ import { test, expect, describe } from "bun:test";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runTestCommand, runTestCommandAsync } from "./runner.ts";
+import {
+  isMissingProcess,
+  killProcessGroup,
+  runTestCommand,
+  runTestCommandAsync,
+} from "./runner.ts";
 
 describe("runTestCommand", () => {
   test("a successful command exits 0", () => {
@@ -57,6 +62,28 @@ describe("runTestCommandAsync", () => {
     const died = waitUntilDead(pid, 100);
     if (isAlive(pid)) process.kill(pid, "SIGKILL");
     expect(died).toBe(true);
+  });
+});
+
+describe("process group cleanup", () => {
+  test("isMissingProcess recognizes only ESRCH errors", () => {
+    expect(isMissingProcess(Object.assign(new Error("gone"), { code: "ESRCH" }))).toBe(true);
+    expect(isMissingProcess(Object.assign(new Error("denied"), { code: "EPERM" }))).toBe(false);
+    expect(isMissingProcess("gone")).toBe(false);
+  });
+
+  test("killProcessGroup ignores a missing group and propagates other failures", () => {
+    const original = process.kill;
+    try {
+      process.kill = () => true;
+      killProcessGroup(42);
+      process.kill = () => {
+        throw new Error("denied");
+      };
+      expect(() => killProcessGroup(42)).toThrow("denied");
+    } finally {
+      process.kill = original;
+    }
   });
 });
 
