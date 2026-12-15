@@ -30,6 +30,7 @@ bun add -d @graffhyrum/mutate4ts
 | Scan first             | `--scan` lists mutation sites without running tests                                        |
 | Four operator families | Binary, unary, literal, and null-return mutations                                          |
 | Your test command      | `--test-command` replaces the default `bun test`                                           |
+| Fast, scoped runs      | `bun test` runs only covering test files, in parallel, with an incremental cache           |
 | Scoped runs            | `--lines` limits the run to specific line numbers                                          |
 | Explicit exit codes    | Killed, survivor, errored, failed restore, and interrupt each map to a distinct code       |
 | Baseline gating        | `.quality/mutate4ts-baseline.json` lets you fail on regressions instead of absolute counts |
@@ -121,15 +122,17 @@ source file ──► mutation operators ──► one mutated file per site
 
 ## Command reference
 
-| Flag                     | Effect                                             |
-| ------------------------ | -------------------------------------------------- |
-| `--help`                 | Show flags; exits 0                                |
-| `--scan <file.ts>`       | List mutation sites without running tests; exits 0 |
-| `<file.ts>` (positional) | Source file to mutate and test                     |
-| `--test-command <cmd>`   | Replace the default `bun test`                     |
-| `--lines <n,n,...>`      | Limit the run to those line numbers                |
-| `--timeout-factor <n>`   | Multiply the baseline duration (default 2)         |
-| `--verbose`              | Print more of each run                             |
+| Flag                     | Effect                                              |
+| ------------------------ | --------------------------------------------------- |
+| `--help`                 | Show flags; exits 0                                 |
+| `--scan <file.ts>`       | List mutation sites without running tests; exits 0  |
+| `<file.ts>` (positional) | Source file to mutate and test                      |
+| `--test-command <cmd>`   | Replace the default `bun test`                      |
+| `--lines <n,n,...>`      | Limit the run to those line numbers                 |
+| `--timeout-factor <n>`   | Multiply the baseline duration (default 2)          |
+| `--concurrency <n>`      | Parallel mutant workers (default: CPU count)        |
+| `--no-cache`             | Rerun every mutant instead of reusing saved results |
+| `--verbose`              | Print more of each run                              |
 
 `--help` shows the positional argument and the full flag list.
 
@@ -189,7 +192,7 @@ Each step prints its name on stderr. When a step fails, vet prints the step name
 ## Limitations
 
 - TypeScript-focused; the operator set is small and deliberate (four families).
-- Mutation runs execute your whole test command per site, so large suites can be slow.
+- With `bun test`, each mutant runs only the test files that cover its lines, in parallel worker copies. Mutants with no coverage are reported as survived and marked `(no coverage)`. Other test commands still run in full. Results are cached in the gitignored `.mutate4ts-cache/`; `--no-cache` forces a cold run.
 - A `+` with a string or template operand is skipped to avoid meaningless mutations.
 - Killed and timed-out mutations both map to 0; a timeout is treated as killed in the reported score.
 - Published to the public npm registry as `@graffhyrum/mutate4ts`.
@@ -204,7 +207,13 @@ Each step prints its name on stderr. When a step fails, vet prints the step name
 
 **Can I use a test runner other than Bun?** Yes. `--test-command` replaces the default `bun test`.
 
-**What does `--timeout-factor` do?** It multiplies the measured baseline duration to decide when a mutated run has timed out. Default is 2.
+**What does `--timeout-factor` do?** It multiplies the measured duration of the selected tests to decide when a mutated run has timed out. Default is 2.
+
+**How are runs kept fast?** With `bun test`, mutate4ts collects coverage once, then runs each mutant against only the test files that cover the changed lines. `--concurrency` sets the number of parallel workers (default: CPU count). Mutants are applied to worker copies, so your source tree is never changed.
+
+**What is a `(no coverage)` survivor?** A mutant on a line that no selected test executed. It is counted as survived without running tests, so it fails a gate the same way any other survivor does.
+
+**Why would I use `--no-cache`?** To force a cold run, for example in CI or before publishing. Saved results live in the gitignored `.mutate4ts-cache/` and are reused only when the source, covering tests, command, and timeout factor are unchanged. Timeouts and errors are never cached.
 
 **How do I stop failing on survivors I already know about?** Seed `.quality/mutate4ts-baseline.json` (or pass `--baseline`); a count at or under the stored count does not fail. Errored mutations still exit 3.
 
