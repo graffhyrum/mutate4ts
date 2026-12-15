@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { join } from "node:path";
 import type { MutationSite } from "../../mutations/registry.ts";
 import { applyMutation } from "../ast/apply.ts";
 import {
@@ -13,6 +14,7 @@ import type { CoverageIndex } from "../speed/coverage.ts";
 import { createSandbox, type ProjectSandbox } from "../speed/sandbox.ts";
 import { buildPlan, restoreFile, writeMutant } from "../speed/work.ts";
 import { runTestCommandAsync } from "./runner.ts";
+import { computeTimeoutMs } from "./timeout.ts";
 
 export type Plan = {
   readonly command: readonly string[];
@@ -179,13 +181,14 @@ async function applyAndRun(
     return buildErrorResult(site, err);
   }
   try {
-    return await classifyWritten(worker, site, command, timeoutMs);
+    return await classifyWritten(opts, worker, site, command, timeoutMs);
   } finally {
     await restoreFile(dest, opts.originalSource, opts.filePath);
   }
 }
 
 async function classifyWritten(
+  opts: ExecuteOptions,
   worker: ProjectSandbox,
   site: MutationSite,
   command: readonly string[],
@@ -208,9 +211,48 @@ async function classifyWritten(
         durationMs,
         testOutput,
       );
-    return new MutationResult(site, { status: "survived" }, durationMs, testOutput);
+    return (
+      (await confirmFullSuite(opts, worker, site)) ??
+      new MutationResult(site, { status: "survived" }, durationMs, testOutput)
+    );
   } catch (err) {
     return buildErrorResult(site, err);
+  }
+}
+
+async function confirmFullSuite(
+  opts: ExecuteOptions,
+  worker: ProjectSandbox,
+  site: MutationSite,
+): Promise<MutationResult | null> {
+  const root = opts.projectRoot ?? process.cwd();
+  const factor = opts.timeoutFactor ?? 2;
+  const timeoutMs =
+    opts.coverage === undefined
+      ? opts.timeoutMs
+      : Math.max(opts.timeoutMs, computeTimeoutMs(opts.coverage.totalDurationMs(), factor));
+  const sourceBunfig = await Bun.file(join(root, "bunfig.toml"))
+    .text()
+    .catch(() => null);
+  const sandboxBunfigPath = join(worker.root, "bunfig.toml");
+  const relaxed = await Bun.file(sandboxBunfigPath)
+    .text()
+    .catch(() => null);
+  if (sourceBunfig === null || relaxed === null || sourceBunfig === relaxed) return null;
+  await Bun.write(sandboxBunfigPath, sourceBunfig);
+  try {
+    const run = await runTestCommandAsync(opts.testCommand, timeoutMs, { cwd: worker.root });
+    const testOutput = [run.stdout, run.stderr]
+      .filter((part) => part.length > 0)
+      .join("\n")
+      .trim();
+    if (run.timedOut)
+      return new MutationResult(site, { status: "timeout", timeoutMs }, 0, testOutput);
+    if (run.exitCode !== 0)
+      return new MutationResult(site, { status: "killed", exitCode: run.exitCode }, 0, testOutput);
+    return null;
+  } finally {
+    await Bun.write(sandboxBunfigPath, relaxed);
   }
 }
 

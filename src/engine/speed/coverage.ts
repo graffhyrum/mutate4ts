@@ -52,6 +52,10 @@ export class CoverageIndex {
   durationMs(testFiles: readonly string[]): number {
     return sumDurations(this.#durations, testFiles);
   }
+
+  totalDurationMs(): number {
+    return sumDurations(this.#durations, [...this.#durations.keys()]);
+  }
 }
 
 async function discoverTestFiles(
