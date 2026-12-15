@@ -39,7 +39,7 @@
   "scripts": {
     "build": "bun run scripts/build.ts",
     "test": "bun test",
-    "test:coverage": "AGENT=1 bun test --coverage --coverage-reporter=lcov --coverage-reporter=text",
+    "test:coverage": "AGENT=1 bun test --coverage --coverage-reporter=lcov && AGENT=1 bun test --coverage --coverage-reporter=text",
     "test:watch": "bun test --watch",
     "typecheck": "bun check",
     "fmt": "bun fmt --no-script",
