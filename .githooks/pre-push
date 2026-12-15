@@ -1,7 +1,10 @@
 #!/usr/bin/env bun
+const env = { ...process.env };
+for (const key of Object.keys(env)) if (key.startsWith("GIT_")) delete env[key];
 const result = Bun.spawnSync(["bun", "scripts/gate/pre-push.ts", "pre-push"], {
   stdin: "inherit",
   stdout: "inherit",
   stderr: "inherit",
+  env,
 });
 process.exit(result.exitCode ?? 1);
