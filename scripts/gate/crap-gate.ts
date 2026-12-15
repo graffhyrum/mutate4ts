@@ -1,4 +1,4 @@
-import { capture, type Capture } from "./gate/capture.ts";
+import { capture, type Capture } from "./capture.ts";
 
 const score = await capture([
   "crap4ts",
