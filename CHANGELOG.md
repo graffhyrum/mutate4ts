@@ -1,5 +1,11 @@
 # mutate4ts
 
+## 3.1.1
+
+### Patch Changes
+
+- 43fa67f: Allow the CI-measured survivor counts in the local self-gate baseline.
+
 ## 3.1.0
 
 ### Minor Changes
