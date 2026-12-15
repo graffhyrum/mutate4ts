@@ -3,10 +3,11 @@ import { isAbsolute, join, relative } from "node:path";
 import { BaselineFailedError, SpawnError } from "../io/baseline.ts";
 import { runTestCommand } from "../run/runner.ts";
 import { coverageArgv, testPositionals } from "./bun-args.ts";
+import { parseLcov } from "./lcov.ts";
 import { createSandbox, type ProjectSandbox } from "./sandbox.ts";
 
 const COVERAGE_TIMEOUT_MS = 180_000;
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "coverage", ".mutate4ts-cache"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", ".mutate4ts-cache"]);
 const TEST_FILE = /(?:\.test|\.spec|_test|_spec)\.[cm]?[jt]sx?$/;
 
 export async function collectCoverage(input: {
@@ -147,7 +148,9 @@ async function walkTests(root: string): Promise<string[]> {
   for (const name of names) {
     const abs = isAbsolute(name) ? name : join(root, name);
     const rel = normalizeKey(relative(root, abs));
-    if (rel.split("/").some((part) => SKIP_DIRS.has(part))) continue;
+    const parts = rel.split("/");
+    if (parts.some((part) => SKIP_DIRS.has(part))) continue;
+    if (parts[0] === "coverage") continue;
     if (!TEST_FILE.test(rel)) continue;
     files.push(rel);
   }
@@ -192,60 +195,6 @@ function failureCount(output: string): number | null {
   if (raw === undefined) return null;
   const count = Number(raw);
   return Number.isNaN(count) ? null : count;
-}
-
-function parseLcov(text: string, roots: readonly string[]): Map<string, Set<number>> {
-  const hits = new Map<string, Set<number>>();
-  let current: string | null = null;
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    current = nextRecord(hits, current, line, roots);
-  }
-  return hits;
-}
-
-function nextRecord(
-  hits: Map<string, Set<number>>,
-  current: string | null,
-  line: string,
-  roots: readonly string[],
-): string | null {
-  if (line.startsWith("SF:")) return coverageFileKey(line.slice(3), roots);
-  if (line === "end_of_record") return null;
-  if (current === null || !line.startsWith("DA:")) return current;
-  recordHit(hits, current, line.slice(3));
-  return current;
-}
-
-function recordHit(hits: Map<string, Set<number>>, file: string, body: string): void {
-  const comma = body.indexOf(",");
-  if (comma === -1) return;
-  const lineNo = Number(body.slice(0, comma));
-  const count = Number(body.slice(comma + 1));
-  if (!Number.isInteger(lineNo) || !(count > 0)) return;
-  let set = hits.get(file);
-  if (set === undefined) {
-    set = new Set();
-    hits.set(file, set);
-  }
-  set.add(lineNo);
-}
-
-function coverageFileKey(sf: string, roots: readonly string[]): string | null {
-  const posixSf = sf.trim().replaceAll("\\", "/");
-  for (const root of roots) {
-    const normalized = root.replaceAll("\\", "/").replace(/\/$/, "");
-    if (posixSf.startsWith(`${normalized}/`))
-      return cleanRelative(posixSf.slice(normalized.length + 1));
-  }
-  if (posixSf.startsWith("/")) return null;
-  return cleanRelative(posixSf);
-}
-
-function cleanRelative(rel: string): string | null {
-  const cleaned = rel.startsWith("./") ? rel.slice(2) : rel;
-  if (cleaned === "" || cleaned.split("/").includes("..")) return null;
-  return cleaned;
 }
 
 function addHit(

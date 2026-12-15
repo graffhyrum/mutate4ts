@@ -252,4 +252,33 @@ describe("exit paths", () => {
     expect(code).toBe(2);
     expect(err).toContain("Invalid number for --timeoutFactor: abc");
   });
+
+  test("parses a positive integer --concurrency", () => {
+    const opts = parseCliOptions(argv("--concurrency", "4", "a.ts"));
+    expect(opts.concurrency).toBe(4);
+  });
+
+  test("a missing --concurrency value exits 2", () => {
+    const { code, err } = captureExit(() => parseCliOptions(argv("--concurrency")));
+    expect(code).toBe(2);
+    expect(err).toContain("Invalid number for --concurrency");
+  });
+
+  test("a zero --concurrency value exits 2", () => {
+    const { code, err } = captureExit(() => parseCliOptions(argv("--concurrency", "0")));
+    expect(code).toBe(2);
+    expect(err).toContain("Invalid number for --concurrency");
+  });
+
+  test("a fractional --concurrency value exits 2", () => {
+    const { code, err } = captureExit(() => parseCliOptions(argv("--concurrency", "1.5")));
+    expect(code).toBe(2);
+    expect(err).toContain("Invalid number for --concurrency");
+  });
+
+  test("a non-numeric --concurrency value exits 2", () => {
+    const { code, err } = captureExit(() => parseCliOptions(argv("--concurrency", "abc")));
+    expect(code).toBe(2);
+    expect(err).toContain("Invalid number for --concurrency");
+  });
 });
