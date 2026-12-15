@@ -49,6 +49,45 @@ function runTestCommand(
   );
 }
 
+export async function runTestCommandAsync(
+  command: readonly string[],
+  timeoutMs: number,
+  opts: { readonly cwd?: string } = {},
+): Promise<RunResult> {
+  const proc = Bun.spawn([...command], {
+    cwd: opts.cwd,
+    detached: true,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      killProcessGroup(proc.pid);
+      resolve();
+    }, timeoutMs);
+  });
+  try {
+    await Promise.race([proc.exited.then(() => undefined), expired]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+  if (timedOut) {
+    try {
+      await proc.exited;
+    } catch {
+      // A killed child can reject its exit promise; the timeout result still stands.
+    }
+  }
+  const [stdout, stderr] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ]);
+  return new RunResult(timedOut ? 1 : (proc.exitCode ?? 1), timedOut, stdout, stderr);
+}
+
 function killProcessGroup(pid: number): void {
   try {
     process.kill(-pid, "SIGKILL");

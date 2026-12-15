@@ -2,7 +2,7 @@ import { cp, lstat, mkdtemp, readlink, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
-const SKIP_DIRS = new Set(["node_modules", ".git", "coverage", "dist", ".mutate4ts-cache"]);
+const SKIP_DIRS = new Set(["node_modules", "dist", ".mutate4ts-cache"]);
 
 export class ProjectSandbox {
   readonly #root: string;
@@ -52,7 +52,9 @@ async function copySandbox(sourceRoot: string, projectRoot: string): Promise<Pro
 function keepSource(root: string, source: string): boolean {
   const rel = relative(root, source);
   if (rel === "") return true;
-  return !rel.split(sep).some((part) => SKIP_DIRS.has(part));
+  const parts = rel.split(sep);
+  if (parts.some((part) => SKIP_DIRS.has(part))) return false;
+  return parts[0] !== "coverage";
 }
 
 async function linkNodeModules(sourceRoot: string, destRoot: string): Promise<void> {

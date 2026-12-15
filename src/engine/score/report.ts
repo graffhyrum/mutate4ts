@@ -1,4 +1,4 @@
-import { outcomeErrorText, type MutationResult, type MutationOutcome } from "../run/execute.ts";
+import { type MutationResult, type MutationOutcome } from "../run/execute.ts";
 
 function formatReport(results: readonly MutationResult[]): string {
   const lines = results.map(formatResult);
@@ -7,8 +7,8 @@ function formatReport(results: readonly MutationResult[]): string {
 
 function formatErrorMessages(results: readonly MutationResult[]): string[] {
   const counts = new Map<string, number>();
-  for (const { outcome } of results) {
-    const message = outcomeErrorText(outcome);
+  for (const result of results) {
+    const message = result.errorMessage;
     if (message !== null) counts.set(message, (counts.get(message) ?? 0) + 1);
   }
   if (counts.size === 0) return [];
@@ -19,12 +19,11 @@ function formatErrorMessages(results: readonly MutationResult[]): string[] {
 function formatResult(result: MutationResult): string {
   const loc = `${result.site.filePath}:${result.site.line}`;
   const status = result.outcome.status.toUpperCase();
-  return `  ${status.padEnd(9)} ${loc} ${result.site.description}${coverageSuffix(result.outcome)}`;
+  return `  ${status.padEnd(9)} ${loc} ${result.site.description}${coverageSuffix(result)}`;
 }
 
-export function coverageSuffix(outcome: MutationOutcome): string {
-  if (outcome.status !== "survived" || outcome.reason !== "no-coverage") return "";
-  return " (no coverage)";
+export function coverageSuffix(result: MutationResult): string {
+  return result.noCoverage ? " (no coverage)" : "";
 }
 
 function formatSummary(results: readonly MutationResult[]): string {

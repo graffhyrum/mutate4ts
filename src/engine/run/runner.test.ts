@@ -2,33 +2,59 @@ import { test, expect, describe } from "bun:test";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runTestCommand } from "./runner.ts";
+import { runTestCommand, runTestCommandAsync } from "./runner.ts";
 
 describe("runTestCommand", () => {
-  test("captures exit code 0 for successful command", () => {
+  test("a successful command exits 0", () => {
     const result = runTestCommand(["echo", "hello"], 5000);
     expect(result.exitCode).toBe(0);
     expect(result.timedOut).toBe(false);
   });
 
-  test("captures non-zero exit code for failing command", () => {
+  test("a command's stdout and stderr are captured", () => {
+    const result = runTestCommand(["sh", "-c", "printf out; printf err >&2"], 5000);
+    expect(result.stdout).toBe("out");
+    expect(result.stderr).toBe("err");
+  });
+
+  test("a failing command exits non-zero", () => {
     const result = runTestCommand(["false"], 5000);
     expect(result.exitCode).not.toBe(0);
     expect(result.timedOut).toBe(false);
   });
 
-  test("detects timeout via .timedOut", () => {
-    const result = runTestCommand(["sleep", "10"], 100);
-    expect(result.timedOut).toBe(true);
-  });
-
-  test("timeout kills the command's child processes", () => {
+  test("a timeout kills the command's child processes", () => {
     const marker = join(tmpdir(), `mutate4ts-child-${process.pid}.txt`);
-    const result = runTestCommand(["sh", "-c", `sleep 30 & echo $! > ${marker}; wait`], 500);
+    const result = runTestCommand(["sh", "-c", `sleep 30 & echo $! > ${marker}; wait`], 120);
     expect(result.timedOut).toBe(true);
     const pid = Number(readFileSync(marker, "utf8"));
     // SIGKILL is delivered asynchronously; poll briefly, then reap if it is still up.
-    const died = waitUntilDead(pid, 250);
+    const died = waitUntilDead(pid, 100);
+    if (isAlive(pid)) process.kill(pid, "SIGKILL");
+    expect(died).toBe(true);
+  });
+});
+
+describe("runTestCommandAsync", () => {
+  test("two commands run in parallel", async () => {
+    const started = performance.now();
+    const results = await Promise.all([
+      runTestCommandAsync(["sleep", "0.1"], 5000),
+      runTestCommandAsync(["sleep", "0.1"], 5000),
+    ]);
+    expect(results.map((result) => result.exitCode)).toEqual([0, 0]);
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
+  test("a timeout kills the command's child processes", async () => {
+    const marker = join(tmpdir(), `mutate4ts-async-child-${process.pid}.txt`);
+    const result = await runTestCommandAsync(
+      ["sh", "-c", `sleep 30 & echo $! > ${marker}; wait`],
+      120,
+    );
+    expect(result.timedOut).toBe(true);
+    const pid = Number(readFileSync(marker, "utf8"));
+    const died = waitUntilDead(pid, 100);
     if (isAlive(pid)) process.kill(pid, "SIGKILL");
     expect(died).toBe(true);
   });
@@ -38,7 +64,7 @@ function waitUntilDead(pid: number, budgetMs: number): boolean {
   const start = performance.now();
   while (performance.now() - start < budgetMs) {
     if (!isAlive(pid)) return true;
-    Bun.sleepSync(10);
+    Bun.sleepSync(5);
   }
   return !isAlive(pid);
 }
