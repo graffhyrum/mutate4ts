@@ -1,9 +1,9 @@
 {
   "version": 1,
   "files": {
-    "src/cli/options.ts": 7,
+    "src/cli/options.ts": 8,
     "src/cli/run/prepare.ts": 1,
-    "src/cli/run/run.ts": 4,
+    "src/cli/run/run.ts": 5,
     "src/engine/run/execute.ts": 46,
     "src/engine/run/runner.ts": 5,
     "src/engine/score/count.ts": 2,
@@ -11,7 +11,7 @@
     "src/engine/score/report.ts": 1,
     "src/engine/score/result.ts": 16,
     "src/engine/speed/bun-args.ts": 12,
-    "src/engine/speed/cache.ts": 10,
+    "src/engine/speed/cache.ts": 11,
     "src/engine/speed/coverage.ts": 30,
     "src/engine/speed/sandbox.ts": 13,
     "src/engine/speed/work.ts": 7,
