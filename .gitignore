@@ -12,6 +12,7 @@ yarn-error.log*
 .pnp.js
 dist/
 .vet-metrics.jsonl
+.audit/
 .quality/
 .mutate4ts-cache/
 

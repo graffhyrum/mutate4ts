@@ -1,5 +1,6 @@
 import { mkdir, rename } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
 import { type } from "arktype";
 
 const CACHE_VERSION = 1;
@@ -71,9 +72,21 @@ function enqueueFlush(write: () => Promise<void>): Promise<void> {
 
 export async function loadResultCache(projectRoot: string, mode: CacheMode): Promise<ResultCache> {
   if (mode === "off") return new ResultCache(null, new Map());
-  const path = join(projectRoot, ".mutate4ts-cache", "results.json");
+  const path = join(cacheDirectory(projectRoot), "results.json");
   const entries = mode === "use" ? await readEntries(path) : new Map<string, StoredOutcome>();
   return new ResultCache(path, entries);
+}
+
+export function cacheDirectory(projectRoot: string): string {
+  const root = resolve(projectRoot);
+  const leaf = join("mutate4ts", hashContent(root));
+  const base = process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache");
+  const chosen = join(base, leaf);
+  const absolute = resolve(chosen);
+  if (absolute === root || absolute.startsWith(`${root}${sep}`)) {
+    return join(homedir(), ".cache", leaf);
+  }
+  return chosen;
 }
 
 export function mutantKey(input: {
