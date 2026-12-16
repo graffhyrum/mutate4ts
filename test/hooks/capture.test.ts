@@ -1,6 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { main, runStep } from "../../scripts/vet.ts";
 import { capture, stream } from "../../scripts/gate/capture.ts";
-import { execute } from "../../scripts/vet.ts";
+import { runCommandStep } from "../../vet/command-step.ts";
+import { StreamCapture, StreamCaptureResult } from "../../vet/stream-capture.ts";
 
 test("capture returns piped output and the exit code", async () => {
   const ok = await capture([
@@ -29,12 +31,98 @@ test("stream inherits a live command and reports a missing one", async () => {
   expect(await stream(["mutate4ts-missing-executable"], { live: true })).toBe(127);
 });
 
-test("execute captures a quiet command and wraps a live exit code", async () => {
-  const quiet = await execute(["bun", "-e", "process.stdout.write('hidden')"], false);
-  expect(quiet.exitCode).toBe(0);
-  expect(quiet.stdout).toBe("hidden");
-  const live = await execute(["bun", "-e", "process.exit(0)"], true);
-  expect(live.exitCode).toBe(0);
-  expect(live.stdout).toBe("");
-  expect(live.stderr).toBe("");
+test("runCommandStep captures output, streams live, and honors an abort", async () => {
+  const quiet = await runCommandStep(["bun", "-e", "process.stdout.write('hidden')"]);
+  expect(quiet.kind).toBe("passed");
+  const live = await runCommandStep(["bun", "-e", "process.exit(0)"], { live: true });
+  expect(live.kind).toBe("passed");
+  const failed = await runCommandStep([
+    "bun",
+    "-e",
+    "process.stderr.write('bad'); process.exit(9)",
+  ]);
+  expect(failed).toMatchObject({ kind: "failed", exitCode: 9, stderr: "bad" });
+  const controller = new AbortController();
+  controller.abort();
+  const cancelled = await runCommandStep(["bun", "-e", ""], { signal: controller.signal });
+  expect(cancelled.kind).toBe("cancelled");
+});
+
+test("runCommandStep reports spawn errors, live failures, and cancellation", async () => {
+  const missing = await runCommandStep(["mutate4ts-missing-executable"]);
+  expect(missing.kind).toBe("failed");
+  expect(missing.spawnError).toBeDefined();
+  const live = await runCommandStep(["bun", "-e", "process.exit(6)"], { live: true });
+  expect(live.kind).toBe("failed");
+  const controller = new AbortController();
+  const running = runCommandStep(
+    ["bun", "-e", "process.on('SIGTERM', () => {}); setTimeout(() => {}, 5000)"],
+    { signal: controller.signal, killTimeoutMs: 1 },
+  );
+  await Bun.sleep(20);
+  controller.abort();
+  expect((await running).kind).toBe("cancelled");
+});
+
+test("runCommandStep handles an empty PATH and a null kill timeout", async () => {
+  const ok = await runCommandStep([process.execPath, "-e", "process.exit(0)"], {
+    env: { PATH: "" },
+  });
+  expect(ok.kind).toBe("passed");
+  const controller = new AbortController();
+  const running = runCommandStep(["bun", "-e", "setTimeout(() => {}, 5000)"], {
+    signal: controller.signal,
+    killTimeoutMs: null,
+  });
+  await Bun.sleep(10);
+  controller.abort();
+  expect((await running).kind).toBe("cancelled");
+});
+
+test("runCommandStep reports capture errors and failed process-group signals", async () => {
+  const wait = spyOn(StreamCapture.prototype, "wait").mockImplementationOnce(async () =>
+    StreamCaptureResult.errorResult("partial", new Error("capture failed")),
+  );
+  const failed = await runCommandStep(["bun", "-e", "process.exit(0)"]);
+  expect(failed.kind).toBe("failed");
+  expect(failed.stdout).toBe("partial");
+  wait.mockRestore();
+
+  const liveController = new AbortController();
+  const liveRunning = runCommandStep(["bun", "-e", "setTimeout(() => {}, 5000)"], {
+    live: true,
+    signal: liveController.signal,
+  });
+  await Bun.sleep(10);
+  liveController.abort();
+  expect((await liveRunning).kind).toBe("cancelled");
+
+  const kill = spyOn(process, "kill").mockImplementationOnce(() => {
+    throw new Error("no process group");
+  });
+  const controller = new AbortController();
+  const running = runCommandStep(["bun", "-e", "setTimeout(() => {}, 5000)"], {
+    signal: controller.signal,
+    killTimeoutMs: null,
+  });
+  await Bun.sleep(10);
+  controller.abort();
+  expect((await running).kind).toBe("cancelled");
+  kill.mockRestore();
+});
+
+test("vet main runs and runStep captures self-gate output", async () => {
+  expect(await main(["bun", "vet.ts", "--help"])).toBe(0);
+  expect(await main(["bun", "vet.ts", "--nope"])).toBe(2);
+  const controller = new AbortController();
+  expect((await runStep("audit", ["bun", "-e", "process.exit(0)"], controller.signal)).kind).toBe(
+    "passed",
+  );
+  const failed = await runStep(
+    "mutate4ts",
+    ["bun", "-e", "process.stderr.write('captured'); process.exit(7)"],
+    controller.signal,
+  );
+  expect(failed.kind).toBe("failed");
+  expect(failed.stderr).toBe("captured");
 });

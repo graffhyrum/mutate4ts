@@ -1,0 +1,174 @@
+import { join } from "node:path";
+import { EXIT_CODES, StepOutcome, type InterruptSignal } from "./step-result.ts";
+import { StreamCapture } from "./stream-capture.ts";
+
+const ROOT = join(import.meta.dir, "..");
+const ABORT_DRAIN_TIMEOUT_MS = 250;
+const DEFAULT_KILL_TIMEOUT_MS = 3000;
+
+export type CommandStepOptions = {
+  readonly cwd?: string;
+  readonly signal?: AbortSignal;
+  readonly interruptSignal?: InterruptSignal;
+  readonly killTimeoutMs?: number | null;
+  readonly env?: Record<string, string | undefined>;
+  readonly live?: boolean;
+};
+
+type CommandSpawn =
+  | { readonly ok: true; readonly proc: ReturnType<typeof Bun.spawn> }
+  | { readonly ok: false; readonly outcome: StepOutcome };
+
+type CommandOutput = {
+  readonly ok: boolean;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly error: unknown;
+};
+
+type AbortWatch = {
+  readonly wasAborted: () => boolean;
+  readonly dispose: () => void;
+};
+
+export function runCommandStep(
+  argv: readonly string[],
+  options: CommandStepOptions = {},
+): Promise<StepOutcome> {
+  if (options.signal?.aborted) return Promise.resolve(StepOutcome.cancelled());
+  const spawned = spawnCommand(argv, options);
+  if (!spawned.ok) return Promise.resolve(spawned.outcome);
+  return options.live === true
+    ? captureLive(spawned.proc, options)
+    : captureCommand(spawned.proc, options);
+}
+
+function spawnCommand(argv: readonly string[], options: CommandStepOptions): CommandSpawn {
+  const live = options.live === true;
+  try {
+    const proc = Bun.spawn([...argv], {
+      cwd: options.cwd ?? ROOT,
+      stdout: live ? "inherit" : "pipe",
+      stderr: live ? "inherit" : "pipe",
+      detached: true,
+      env: commandEnv(options.env),
+    });
+    return { ok: true, proc };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      outcome: StepOutcome.failed(EXIT_CODES.spawnError, "", `${message}\n`, message),
+    };
+  }
+}
+
+async function captureLive(
+  proc: ReturnType<typeof Bun.spawn>,
+  options: CommandStepOptions,
+): Promise<StepOutcome> {
+  const watch = watchAbort(proc, options);
+  try {
+    const exitCode = await proc.exited;
+    if (watch.wasAborted()) return StepOutcome.cancelled();
+    if (exitCode === 0) return StepOutcome.passed();
+    return StepOutcome.failed(exitCode, "", "");
+  } finally {
+    watch.dispose();
+  }
+}
+
+async function captureCommand(
+  proc: ReturnType<typeof Bun.spawn>,
+  options: CommandStepOptions,
+): Promise<StepOutcome> {
+  const watch = watchAbort(proc, options);
+  const stdoutCapture = new StreamCapture(proc.stdout);
+  const stderrCapture = new StreamCapture(proc.stderr);
+  try {
+    const exitCode = await proc.exited;
+    const aborted = watch.wasAborted();
+    const output = await collectCommandOutput(stdoutCapture, stderrCapture, aborted);
+    return commandOutcome(exitCode, output, aborted);
+  } finally {
+    watch.dispose();
+  }
+}
+
+function watchAbort(proc: ReturnType<typeof Bun.spawn>, options: CommandStepOptions): AbortWatch {
+  const signal = options.signal;
+  const interruptSignal = options.interruptSignal ?? "SIGTERM";
+  const killTimeoutMs =
+    options.killTimeoutMs === undefined ? DEFAULT_KILL_TIMEOUT_MS : options.killTimeoutMs;
+  let aborted = false;
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
+  const onAbort = () => {
+    aborted = true;
+    signalProcessGroup(proc, interruptSignal);
+    if (killTimeoutMs !== null)
+      killTimer = setTimeout(() => signalProcessGroup(proc, "SIGKILL"), killTimeoutMs);
+  };
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener("abort", onAbort, { once: true });
+  return {
+    wasAborted: () => aborted,
+    dispose: () => {
+      if (killTimer !== undefined) clearTimeout(killTimer);
+      signal?.removeEventListener("abort", onAbort);
+    },
+  };
+}
+
+async function collectCommandOutput(
+  stdoutCapture: StreamCapture,
+  stderrCapture: StreamCapture,
+  aborted: boolean,
+): Promise<CommandOutput> {
+  const timeout = aborted ? ABORT_DRAIN_TIMEOUT_MS : null;
+  const [stdout, stderr] = await Promise.all([
+    stdoutCapture.wait(timeout),
+    stderrCapture.wait(timeout),
+  ]);
+  if (aborted || (!stdout.ok && !stderr.ok))
+    return { ok: true, stdout: stdout.text, stderr: stderr.text, error: undefined };
+  if (stdout.ok && stderr.ok)
+    return { ok: true, stdout: stdout.text, stderr: stderr.text, error: undefined };
+  return {
+    ok: false,
+    stdout: stdout.text,
+    stderr: stderr.text,
+    error: stdout.ok ? stderr.error : stdout.error,
+  };
+}
+
+function commandOutcome(exitCode: number, output: CommandOutput, aborted: boolean): StepOutcome {
+  if (aborted) return StepOutcome.cancelled(output.stdout, output.stderr);
+  if (!output.ok) {
+    const message = output.error instanceof Error ? output.error.message : String(output.error);
+    return StepOutcome.failed(EXIT_CODES.unexpectedError, output.stdout, `${message}\n`);
+  }
+  if (exitCode === 0) return StepOutcome.passed();
+  return StepOutcome.failed(exitCode, output.stdout, output.stderr);
+}
+
+function signalProcessGroup(
+  proc: ReturnType<typeof Bun.spawn>,
+  signal: InterruptSignal | "SIGKILL",
+): void {
+  try {
+    process.kill(-proc.pid, signal);
+  } catch {
+    proc.kill(signal);
+  }
+}
+
+function commandEnv(
+  extra: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+  const env = { ...process.env, ...extra };
+  const localBin = join(ROOT, "node_modules", ".bin");
+  const path = env.PATH ?? "";
+  if (!path.split(":").includes(localBin))
+    env.PATH = path.length > 0 ? `${localBin}:${path}` : localBin;
+  return env;
+}
