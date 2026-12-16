@@ -1,14 +1,18 @@
+import { processRssKb } from "../speed/budget/budget.ts";
+
 export class RunResult {
   readonly #exitCode: number;
   readonly #timedOut: boolean;
   readonly #stdout: string;
   readonly #stderr: string;
+  readonly #peakRssKb: number;
 
-  constructor(exitCode: number, timedOut: boolean, stdout: string, stderr: string) {
+  constructor(exitCode: number, timedOut: boolean, stdout: string, stderr: string, peakRssKb = 0) {
     this.#exitCode = exitCode;
     this.#timedOut = timedOut;
     this.#stdout = stdout;
     this.#stderr = stderr;
+    this.#peakRssKb = peakRssKb;
   }
 
   get exitCode(): number {
@@ -25,6 +29,10 @@ export class RunResult {
 
   get stderr(): string {
     return this.#stderr;
+  }
+
+  get peakRssKb(): number {
+    return this.#peakRssKb;
   }
 }
 
@@ -61,7 +69,13 @@ export async function runTestCommandAsync(
     stderr: "pipe",
   });
   let timedOut = false;
+  let peakRssKb = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const sampler = setInterval(() => {
+    void processRssKb(proc.pid).then((kb) => {
+      peakRssKb = Math.max(peakRssKb, kb);
+    });
+  }, 50);
   const expired = new Promise<void>((resolve) => {
     timer = setTimeout(() => {
       timedOut = true;
@@ -72,6 +86,7 @@ export async function runTestCommandAsync(
   try {
     await Promise.race([proc.exited.then(() => undefined), expired]);
   } finally {
+    clearInterval(sampler);
     if (timer !== undefined) clearTimeout(timer);
   }
   if (timedOut) await Promise.allSettled([proc.exited]);
@@ -79,7 +94,7 @@ export async function runTestCommandAsync(
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
   ]);
-  return new RunResult(timedOut ? 1 : (proc.exitCode ?? 1), timedOut, stdout, stderr);
+  return new RunResult(timedOut ? 1 : (proc.exitCode ?? 1), timedOut, stdout, stderr, peakRssKb);
 }
 
 export function killProcessGroup(pid: number): void {
