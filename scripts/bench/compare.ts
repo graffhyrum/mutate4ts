@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -9,6 +9,17 @@ type Run = {
   readonly wallMs: number;
   readonly outcomes: ReadonlyMap<string, Outcome>;
   readonly exitCode: number;
+};
+type Report = {
+  readonly label: string;
+  readonly files: readonly string[];
+  readonly runs: readonly {
+    readonly engine: string;
+    readonly wallMs: number;
+    readonly exitCode: number;
+    readonly counts: Record<Outcome, number>;
+  }[];
+  readonly mismatches: readonly string[];
 };
 
 const HELP = `Usage: bun scripts/bench/compare.ts [options]
@@ -62,12 +73,17 @@ function config(argv: readonly string[]): Config {
     console.error(HELP);
     process.exit(2);
   }
+  const concurrency = v.concurrency === undefined ? 4 : Number(v.concurrency);
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    console.error("--concurrency must be a positive integer");
+    process.exit(2);
+  }
   return {
     old: v.old,
     new: v.new,
     target: v.target,
     files: v.files.split(",").filter((file) => file.length > 0),
-    concurrency: Number(v.concurrency ?? "4"),
+    concurrency,
     out: v.out,
     label: v.label ?? "bench",
   };
@@ -78,7 +94,11 @@ async function main(cfg: Config): Promise<void> {
   mkdirSync(cfg.out, { recursive: true });
   const runs: Run[] = [];
   const originals = new Map<string, string>();
-  for (const file of cfg.files) originals.set(file, await Bun.file(join(cfg.target, file)).text());
+  await Promise.all(
+    cfg.files.map(async (file) =>
+      originals.set(file, await Bun.file(join(cfg.target, file)).text()),
+    ),
+  );
 
   const old = await runEngine(bun, cfg.old, cfg, false, "old");
   runs.push(old);
@@ -92,7 +112,7 @@ async function main(cfg: Config): Promise<void> {
   rmSync(join(cfg.target, ".mutate4ts-cache"), { recursive: true, force: true });
 
   const baseline = old.outcomes;
-  const report = {
+  const report: Report = {
     label: cfg.label,
     files: cfg.files,
     runs: runs.map((run) => ({
@@ -103,7 +123,7 @@ async function main(cfg: Config): Promise<void> {
     })),
     mismatches: mismatchRows(baseline, runs),
   };
-  writeFileSync(join(cfg.out, `${cfg.label}.json`), JSON.stringify(report, null, 2));
+  await Bun.write(join(cfg.out, `${cfg.label}.json`), JSON.stringify(report, null, 2));
   console.log(markdown(report));
 }
 
@@ -130,7 +150,7 @@ async function runEngine(
     new Response(proc.stderr).text(),
   ]);
   const exitCode = await proc.exited;
-  writeFileSync(join(cfg.out, `${cfg.label}-${label}.log`), `${stdout}\n${stderr}`);
+  await Bun.write(join(cfg.out, `${cfg.label}-${label}.log`), `${stdout}\n${stderr}`);
   return {
     engine: label,
     wallMs: performance.now() - started,
@@ -141,24 +161,32 @@ async function runEngine(
 
 function parseOutcomes(output: string): Map<string, Outcome> {
   const outcomes = new Map<string, Outcome>();
-  const line = /^\[\d+\/\d+\]\s+(KILLED|SURVIVED|TIMEOUT|ERROR)\s+(\S+):(\d+)\s+(.*)$/;
+  const line = /^\[\d+\/\d+\]\s+(KILLED|SURVIVED|TIMEOUT|ERROR)\s+([^:\s]+):(\d+)\s+(\S.*)$/;
   for (const row of output.split("\n")) {
     const match = line.exec(row.trim());
     if (match === null) continue;
     const status = match[1];
     const file = match[2];
     const number = match[3];
-    const description = match[4]?.replace(/\s+\(no coverage\)$/, "") ?? "";
     if (file === undefined || number === undefined) continue;
-    if (status === "KILLED" || status === "SURVIVED" || status === "TIMEOUT" || status === "ERROR")
-      outcomes.set(`${file}:${number} ${description}`, status);
+    if (status !== "KILLED" && status !== "SURVIVED" && status !== "TIMEOUT" && status !== "ERROR")
+      continue;
+    outcomes.set(`${file}:${number} ${stripNoCoverage(match[4] ?? "")}`, status);
   }
   return outcomes;
 }
 
-function counts(outcomes: ReadonlyMap<string, Outcome>): Record<string, number> {
-  const out: Record<string, number> = { KILLED: 0, SURVIVED: 0, TIMEOUT: 0, ERROR: 0 };
-  for (const status of outcomes.values()) out[status] = (out[status] ?? 0) + 1;
+function stripNoCoverage(text: string): string {
+  const marker = "(no coverage)";
+  if (!text.endsWith(marker)) return text;
+  const head = text.slice(0, -marker.length);
+  const stripped = head.trimEnd();
+  return stripped.length === head.length ? text : stripped;
+}
+
+function counts(outcomes: ReadonlyMap<string, Outcome>): Record<Outcome, number> {
+  const out: Record<Outcome, number> = { KILLED: 0, SURVIVED: 0, TIMEOUT: 0, ERROR: 0 };
+  for (const status of outcomes.values()) out[status] += 1;
   return out;
 }
 
@@ -177,25 +205,16 @@ function mismatchRows(baseline: ReadonlyMap<string, Outcome>, runs: readonly Run
   return rows;
 }
 
-function markdown(report: {
-  readonly label: string;
-  readonly runs: readonly {
-    readonly engine: string;
-    readonly wallMs: number;
-    readonly exitCode: number;
-    readonly counts: Record<string, number>;
-  }[];
-  readonly mismatches: readonly string[];
-}): string {
+function markdown(report: Report): string {
   const lines = [
     `## ${report.label}`,
     "",
     "| Engine | Wall time | Exit | Killed | Survived | Timeout | Error |",
     "| ------ | --------- | ---- | ------ | -------- | ------- | ----- |",
-    ...report.runs.map(
-      (run) =>
-        `| ${run.engine} | ${(run.wallMs / 1000).toFixed(1)}s | ${run.exitCode} | ${run.counts.KILLED} | ${run.counts.SURVIVED} | ${run.counts.TIMEOUT} | ${run.counts.ERROR} |`,
-    ),
+    ...report.runs.map((run) => {
+      const seconds = (run.wallMs / 1000).toFixed(1);
+      return `| ${run.engine} | ${seconds}s | ${run.exitCode} | ${run.counts.KILLED} | ${run.counts.SURVIVED} | ${run.counts.TIMEOUT} | ${run.counts.ERROR} |`;
+    }),
     "",
     `Per-mutant mismatches: ${report.mismatches.length}`,
     ...report.mismatches.slice(0, 40),
@@ -204,13 +223,16 @@ function markdown(report: {
 }
 
 async function restore(target: string, originals: ReadonlyMap<string, string>): Promise<void> {
-  for (const [file, content] of originals) await Bun.write(join(target, file), content);
+  await Promise.all(
+    [...originals].map(([file, content]) => Bun.write(join(target, file), content)),
+  );
 }
 
 async function unchanged(target: string, originals: ReadonlyMap<string, string>): Promise<void> {
-  for (const [file, content] of originals) {
-    const actual = await Bun.file(join(target, file)).text();
-    if (actual !== content) throw new Error(`source changed on disk: ${file}`);
+  const entries = [...originals];
+  const actuals = await Promise.all(entries.map(([file]) => Bun.file(join(target, file)).text()));
+  for (const [index, [file, content]] of entries.entries()) {
+    if (actuals[index] !== content) throw new Error(`source changed on disk: ${file}`);
   }
 }
 
