@@ -29,7 +29,7 @@ Single test file: `bun test src/path/to/file.test.ts`
 
 ## 10-step `bun run vet`
 
-`scripts/vet.ts` runs these steps in order. Every step runs. A non-zero exit stops the gate and prints that step's output. `--help` prints usage and exits 0. `--quiet` hides the per-step progress lines; a failing step still prints its output. The self-gate stays streamed so a killed run keeps its log.
+`scripts/vet.ts` declares all ten steps. `fmt` is a serial prepare step because it edits sources; `crap4ts` waits for `test:coverage` to write `coverage/lcov.info`; the self-gate runs last so a slow check never blocks the faster ones. The other checks overlap. A failure cancels in-flight checks, skips checks that never started, and exits with the failing step's code. `--help` prints usage and exits 0. `--quiet` hides per-step progress; a failing step still prints its output. The self-gate output is captured, so vet prints nothing on success and a bounded block on failure. The reporter, gate runner, step graph, and command capture live in `vet/`; tests for them live in `test/hooks/vet.test.ts` and `test/hooks/capture.test.ts`.
 
 1. `bun fmt` (oxfmt via `bun fmt`)
 2. `bun audit`
