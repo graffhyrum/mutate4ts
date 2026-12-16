@@ -25,6 +25,8 @@ export async function readBaselineFile(baselinePath: string): Promise<BaselineDo
   }
   let parsed: unknown;
   try {
+    // Per-key UsageError messages are a tested contract; arktype would replace them.
+    // oxlint-disable-next-line no-restricted-properties
     parsed = JSON.parse(raw);
   } catch {
     throw new UsageError("baseline file: invalid JSON");
