@@ -11,9 +11,10 @@ import { executeMutations } from "../run/execute.ts";
 import { computeTimeoutMs } from "../run/timeout.ts";
 import { fromStored } from "../score/result.ts";
 import { coverageArgv, selectedTestCommand, testPositionals } from "./bun-args.ts";
-import { loadResultCache, ResultCache } from "./cache.ts";
-import { collectCoverage, CoverageIndex, isBunTestCommand } from "./coverage.ts";
-import { parseLcov } from "./lcov.ts";
+import { cacheDirectory, loadResultCache, ResultCache } from "./cache.ts";
+import { collectCoverage, isBunTestCommand } from "./coverage-index/collect.ts";
+import { CoverageIndex } from "./coverage-index/index.ts";
+import { parseLcov } from "./coverage-index/lcov.ts";
 import { createSandbox } from "./sandbox.ts";
 import { buildPlan, hashTests, linesTouched, restoreFile, writeMutant } from "./work.ts";
 
@@ -174,15 +175,17 @@ describe("loadResultCache", () => {
   test("a corrupt cache loads as empty and can be rewritten", async () => {
     const root = tempProject();
     try {
-      mkdirSync(join(root, ".mutate4ts-cache"), { recursive: true });
-      writeFileSync(join(root, ".mutate4ts-cache", "results.json"), "{not json");
+      const dir = cacheDirectory(root);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "results.json"), "{not json");
       const cache = await loadResultCache(root, "use");
       expect(cache.lookup("anything")).toBeNull();
       cache.remember("k", { status: "survived" });
       await cache.flush();
-      const saved = await Bun.file(join(root, ".mutate4ts-cache", "results.json")).text();
+      const saved = await Bun.file(join(dir, "results.json")).text();
       expect(JSON.parse(saved).entries.k).toEqual({ status: "survived" });
     } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -204,12 +207,13 @@ describe("ResultCache", () => {
       const bad = new ResultCache(blocked, new Map());
       bad.remember("k", { status: "survived" });
       await expect(bad.flush()).rejects.toBeDefined();
-      const path = join(root, ".mutate4ts-cache", "results.json");
+      const path = join(cacheDirectory(root), "results.json");
       const good = new ResultCache(path, new Map());
       good.remember("k", { status: "survived" });
       await good.flush();
       expect(await Bun.file(path).exists()).toBe(true);
     } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -229,7 +233,7 @@ describe("createSandbox", () => {
       try {
         expect(await Bun.file(join(box.root, "src", "coverage", "resolve.ts")).exists()).toBe(true);
         expect(await Bun.file(join(box.root, "coverage", "lcov.info")).exists()).toBe(false);
-        expect(await Bun.file(join(box.root, ".git", "HEAD")).exists()).toBe(true);
+        expect(await Bun.file(join(box.root, ".git", "HEAD")).exists()).toBe(false);
       } finally {
         await box.remove();
       }

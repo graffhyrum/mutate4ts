@@ -22,7 +22,6 @@ import { readRenamePairs } from "../../file-contract/paths/read-inputs.ts";
 import {
   baselineWouldFail,
   buildQualityReport,
-  formatQualityReportJson,
 } from "../../file-contract/report/quality-report.ts";
 import { resolveFileSelection } from "../targeting.ts";
 import { scanFile, readFile } from "../../engine/run/scan.ts";
@@ -32,6 +31,8 @@ import { executeMutations } from "../../engine/run/execute.ts";
 import type { MutationResult } from "../../engine/run/execute.ts";
 import type { FileError } from "../../engine/io/file-ops.ts";
 import { coverageSuffix, formatReport, indentTestOutput } from "../../engine/score/report.ts";
+import { emitOutput, filterReportedViolations } from "./output.ts";
+import { MemoryGate } from "../../engine/speed/budget/budget.ts";
 import { loadResultCache, type ResultCache } from "../../engine/speed/cache.ts";
 import { computeTimeoutMs } from "../../engine/run/timeout.ts";
 import { prepareMutationRun, type PreparedRun } from "./prepare.ts";
@@ -115,12 +116,13 @@ export function buildMultiFileProgram(
   return Effect.gen(function* () {
     const agg = createAggregatedRun();
     if (targetKeys.length === 0) return agg;
-    const prepared = yield* prepareMutationRun(opts);
+    const gate = new MemoryGate();
+    const prepared = yield* prepareMutationRun(opts, gate);
     const cache = yield* Effect.promise(() =>
       loadResultCache(process.cwd(), opts.noCache ? "refresh" : "use"),
     );
     for (const key of targetKeys) {
-      yield* mutateOneFile(opts, key, prepared, cache, agg, targetKeys.length === 1);
+      yield* mutateOneFile(opts, key, prepared, cache, gate, agg, targetKeys.length === 1);
     }
     return agg;
   });
@@ -131,6 +133,7 @@ function mutateOneFile(
   filePath: string,
   prepared: PreparedRun,
   cache: ResultCache,
+  gate: MemoryGate,
   agg: AggregatedRun,
   singleTarget: boolean,
 ): Effect.Effect<void, FileError | ScanError> {
@@ -156,6 +159,7 @@ function mutateOneFile(
       projectRoot: process.cwd(),
       timeoutFactor: opts.timeoutFactor,
       cache,
+      gate,
       ...(coverage === undefined ? {} : { coverage }),
     });
     recordFileResults(agg, filePath, results);
@@ -240,30 +244,7 @@ export async function runScanMode(opts: ParsedCli, targetKeys: readonly string[]
   }
 }
 
-export function filterReportedViolations(
-  violations: Map<string, number>,
-  selectedKeys: Set<string>,
-): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const key of selectedKeys) {
-    out.set(key, violations.get(key) ?? 0);
-  }
-  return out;
-}
-
-export function emitOutput(opts: ParsedCli, report: QualityReport, agg: AggregatedRun): void {
-  if (opts.report === "json") {
-    process.stdout.write(formatQualityReportJson(report));
-    return;
-  }
-  if (agg.perFileResults.size > 1) {
-    for (const [path, results] of agg.perFileResults) {
-      if (results.length > 0) {
-        console.log(`\n=== ${path} ===\n${formatReport(results)}`);
-      }
-    }
-  }
-}
+export { emitOutput, filterReportedViolations };
 
 export function registerMutationInterrupt(fiber: Fiber.RuntimeFiber<AggregatedRun, unknown>): void {
   process.on("SIGINT", () => {
