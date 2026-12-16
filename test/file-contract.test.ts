@@ -226,7 +226,7 @@ describe("file-list contract", () => {
         dir,
       );
       expect(result.exitCode).toBe(0);
-      const row = parseReport(result.stdout).files[0]!;
+      const row = parseReport(result.stdout).files[0];
       expect(row).toMatchObject({ path: "src/a.ts", violations: 2, baseline: 2, status: "ok" });
       expect(readFileSync(baselinePath(dir), "utf8")).toContain('"src/a.ts": 2');
     });
@@ -248,7 +248,7 @@ describe("file-list contract", () => {
         dir,
       );
       expect(result.exitCode).toBe(1);
-      expect(parseReport(result.stdout).files[0]!.status).toBe("fail");
+      expect(parseReport(result.stdout).files[0]?.status).toBe("fail");
       expect(readFileSync(baselinePath(dir), "utf8")).toBe(before);
     });
 
@@ -269,7 +269,7 @@ describe("file-list contract", () => {
         dir,
       );
       expect(result.exitCode).toBe(0);
-      expect(parseReport(result.stdout).files[0]!.violations).toBe(2);
+      expect(parseReport(result.stdout).files[0]?.violations).toBe(2);
       expect(readFileSync(baselinePath(dir), "utf8")).toContain('"src/a.ts": 2');
     });
 
@@ -303,8 +303,8 @@ describe("file-list contract", () => {
         dir,
       );
       expect(result.exitCode).toBe(0);
-      const row = parseReport(result.stdout).files[0]!;
-      expect(row.path).toBe("new.ts");
+      const row = parseReport(result.stdout).files[0];
+      expect(row?.path).toBe("new.ts");
       expect(row.baseline).toBe(2);
       expect(readFileSync(baselinePath(dir), "utf8")).toContain("old.ts");
     });

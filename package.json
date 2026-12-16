@@ -59,19 +59,19 @@
     "release": "changeset publish"
   },
   "dependencies": {
-    "arktype": "^2.2.0",
-    "effect": "^3.22.1",
+    "arktype": "^2.2.10",
+    "effect": "^3.22.6",
     "typescript": "^5.9.3"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.1.0",
-    "@graffhyrum/crap4ts": "^2.2.0",
+    "@changesets/cli": "^3.2.0",
+    "@graffhyrum/crap4ts": "^2.2.1",
     "@graffhyrum/deslop-please-ts": "^0.4.0",
     "@graffhyrum/file-selector": "^0.2.0",
-    "@graffhyrum/rule-validator": "^1.4.0",
+    "@graffhyrum/rule-validator": "^1.4.1",
     "@graffhyrum/stepdown-rule": "^0.6.0",
     "@types/bun": "^1.4.5",
-    "oxlint": "^1.55.0",
+    "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^0.16.0"
   },
   "peerDependencies": {
