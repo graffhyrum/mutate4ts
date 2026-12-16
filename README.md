@@ -175,9 +175,9 @@ The reasoning behind each code is in [the mutation exit-code decision](docs/adr/
 
 ## Develop
 
-`bun run vet` runs the ten repository checks: `fmt`, `audit`, `typecheck`, `lint`, `test:coverage`, `stepdown` (check mode), `rule-validator`, `crap4ts`, `deslop`, and the local `mutate4ts` self-gate. `fmt` runs first because it edits sources. `crap4ts` waits for `test:coverage` to write `coverage/lcov.info`. The self-gate runs last so a slow check never blocks the faster ones. The other checks overlap; the first failure cancels checks still running and skips checks that never started.
+`bun run vet` runs the nine repository checks: `fmt`, `audit`, `typecheck`, `lint`, `test:coverage`, `stepdown` (check mode), `rule-validator`, `crap4ts`, `deslop`. `fmt` runs first because it edits sources. `crap4ts` waits for `test:coverage` to write `coverage/lcov.info`. The other checks overlap; the first failure cancels checks still running and skips checks that never started.
 
-On a TTY, vet redraws one row per check with a status glyph and elapsed time. With `CI=1`, `NO_COLOR`, `TERM=dumb`, or `--quiet`, it prints one stream line per transition instead. `--quiet` stays silent on success and prints captured output only for a failing step. A failed step prints its rule, command, fix, and a rerun command, then vet exits with that step's code. The `audit` step runs `bun audit` and needs network access. The self-gate runs `bun src/index.ts` from this checkout, not the copy installed from npm. It scores every non-test file under `src/` and uses the unit tests as the test command. Vet captures its output, prints nothing on success, and prints a bounded block on failure.
+On a TTY, vet redraws one row per check with a status glyph and elapsed time. With `CI=1`, `NO_COLOR`, `TERM=dumb`, or `--quiet`, it prints one stream line per transition instead. `--quiet` stays silent on success and prints captured output only for a failing step. A failed step prints its rule, command, fix, and a rerun command, then vet exits with that step's code. The `audit` step runs `bun audit` and needs network access. Mutation testing is not a vet step; run it ad hoc with `bun run self-gate`, which runs `bun src/index.ts` from this checkout, not the copy installed from npm.
 
 ## Troubleshooting
 

@@ -111,7 +111,7 @@ test("runCommandStep reports capture errors and failed process-group signals", a
   kill.mockRestore();
 });
 
-test("vet main runs and runStep captures self-gate output", async () => {
+test("vet main runs and runStep captures step output", async () => {
   expect(await main(["bun", "vet.ts", "--help"])).toBe(0);
   expect(await main(["bun", "vet.ts", "--nope"])).toBe(2);
   const controller = new AbortController();
@@ -119,7 +119,7 @@ test("vet main runs and runStep captures self-gate output", async () => {
     "passed",
   );
   const failed = await runStep(
-    "mutate4ts",
+    "deslop",
     ["bun", "-e", "process.stderr.write('captured'); process.exit(7)"],
     controller.signal,
   );

@@ -20,16 +20,16 @@ bun run rule-validator     # personal rules
 bun run crap4ts            # CRAP score on coverage/lcov.info
 bun run deslop             # deslop-please-ts
 bun run self-gate          # this repo's local CLI, check mode (not the npm bin)
-bun run vet                # the 10-step gate below
+bun run vet                # the 9-step gate below
 bun run build              # bundle dist/index.js and prepend the bun shebang
 bun run pre-commit         # file-selector staged list, then --files-from gates
 ```
 
 Single test file: `bun test src/path/to/file.test.ts`
 
-## 10-step `bun run vet`
+## 9-step `bun run vet`
 
-`scripts/vet.ts` declares all ten steps. `fmt` is a serial prepare step because it edits sources; `crap4ts` waits for `test:coverage` to write `coverage/lcov.info`; the self-gate runs last so a slow check never blocks the faster ones. The other checks overlap. A failure cancels in-flight checks, skips checks that never started, and exits with the failing step's code. `--help` prints usage and exits 0. `--quiet` hides per-step progress; a failing step still prints its output. The self-gate output is captured, so vet prints nothing on success and a bounded block on failure. The reporter, gate runner, step graph, and command capture live in `vet/`; tests for them live in `test/hooks/vet.test.ts` and `test/hooks/capture.test.ts`.
+`scripts/vet.ts` declares all nine steps. `fmt` is a serial prepare step because it edits sources; `crap4ts` waits for `test:coverage` to write `coverage/lcov.info`. The other checks overlap. A failure cancels in-flight checks, skips checks that never started, and exits with the failing step's code. `--help` prints usage and exits 0. `--quiet` hides per-step progress; a failing step still prints its output. The reporter, gate runner, step graph, and command capture live in `vet/`; tests for them live in `test/hooks/vet.test.ts` and `test/hooks/capture.test.ts`.
 
 1. `bun fmt` (oxfmt via `bun fmt`)
 2. `bun audit`
@@ -40,7 +40,8 @@ Single test file: `bun test src/path/to/file.test.ts`
 7. `rule-validator` (`@graffhyrum/rule-validator`)
 8. `crap4ts` (`@graffhyrum/crap4ts`) on the lcov from step 5
 9. `deslop-please-ts` (`@graffhyrum/deslop-please-ts`)
-10. Self-gate: `scripts/self-gate.ts` runs `bun src/index.ts` (this checkout, check mode, not the npm package) on every non-test file under `src/`, with `bun test src/cli src/engine src/file-contract src/mutations` as the oracle
+
+Mutation testing is not a vet step. Run it ad hoc with `bun run self-gate`, which runs `bun src/index.ts` (this checkout, check mode, not the npm package) on every non-test file under `src/`, with `bun test src/cli src/engine src/file-contract src/mutations` as the oracle.
 
 `package.json` scripts are Bun and TypeScript only. Do not add bash, sh, grep, xargs, or Python scripts. Do not weaken the coverage threshold, skip a step, or suppress `bun audit`.
 

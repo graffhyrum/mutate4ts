@@ -32,8 +32,8 @@ export type StepRun = (
   signal: AbortSignal,
 ) => Promise<StepOutcome>;
 
-// fmt formats sources, so it runs first. The self-gate mutates sources in
-// place, so it runs last. crap4ts reads the lcov written by test:coverage.
+// fmt formats sources, so it runs first. crap4ts reads the lcov written by
+// test:coverage. Mutation testing runs ad hoc via bun run self-gate.
 const steps: readonly VetStep[] = [
   {
     id: "fmt",
@@ -115,24 +115,6 @@ const steps: readonly VetStep[] = [
     after: [],
     rule: "No AI slop patterns remain in source files.",
     fix: "Remove the patterns named in the output.",
-  },
-  {
-    id: "mutate4ts",
-    label: "mutate4ts",
-    argv: ["bun", "run", "self-gate"],
-    phase: "concurrent",
-    after: [
-      "audit",
-      "typecheck",
-      "lint",
-      "test:coverage",
-      "stepdown",
-      "rule-validator",
-      "crap4ts",
-      "deslop",
-    ],
-    rule: "Every mutation under src/ is killed by the unit tests.",
-    fix: "Strengthen the tests named in the mutation report.",
   },
 ];
 

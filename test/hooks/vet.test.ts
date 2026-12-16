@@ -33,7 +33,6 @@ const labels = [
   "rule-validator",
   "crap4ts",
   "deslop",
-  "mutate4ts",
 ];
 const passed = async (): Promise<StepOutcome> => StepOutcome.passed();
 
@@ -78,13 +77,13 @@ function memoryStream(details: Partial<WritableTarget> = {}) {
   };
 }
 
-test("vet lists the ten gates with fmt first and the self-gate last", () => {
+test("vet lists the nine gates with fmt first and deslop last", () => {
   const rows = stepRows();
   expect(rows.map((row) => row[0])).toEqual(labels);
   expect(rows[0]?.slice(1)).toEqual(["bun", "run", "fmt"]);
   expect(rows[1]?.slice(1)).toEqual(["bun", "audit"]);
   expect(rows[4]?.slice(1)).toEqual(["bun", "run", "test:coverage"]);
-  expect(rows[9]?.slice(1)).toEqual(["bun", "run", "self-gate"]);
+  expect(rows[8]?.slice(1)).toEqual(["bun", "run", "deslop"]);
 });
 
 test("help and unknown arguments do not run gates", async () => {
@@ -137,19 +136,9 @@ test("quiet and the default both run every gate", async () => {
   seen.length = 0;
   err.length = 0;
   expect(await runVet(false, run, push([]), push(err))).toBe(0);
-  expect(err[0]).toBe("vet: running 10 checks\n");
-  expect(err.at(-1)).toMatch(/^vet: 10\/10 checks passed \(\d+ms\)\n$/);
+  expect(err[0]).toBe("vet: running 9 checks\n");
+  expect(err.at(-1)).toMatch(/^vet: 9\/9 checks passed \(\d+ms\)\n$/);
   expect(new Set(seen)).toEqual(new Set(labels));
-});
-
-test("the self-gate starts only after every other check", async () => {
-  const seen: string[] = [];
-  const run = async (id: string) => {
-    if (id === "mutate4ts") expect(new Set(seen)).toEqual(new Set(labels.slice(0, -1)));
-    seen.push(id);
-    return passed();
-  };
-  expect(await runVet(true, run, push([]), push([]))).toBe(0);
 });
 
 test("a failing gate cancels the rest and prints structured output", async () => {
@@ -162,7 +151,7 @@ test("a failing gate cancels the rest and prints structured output", async () =>
   const out: string[] = [];
   const err: string[] = [];
   expect(await runVet(false, run, push(out), push(err))).toBe(4);
-  expect(calls).toBeLessThan(10);
+  expect(calls).toBeLessThan(labels.length);
   expect(out.join("")).toContain("out");
   expect(err.join("")).toContain('vet: step "typecheck" failed (exit 4)');
   expect(err.join("")).toContain("gate: FAILED at typecheck (exit 4)");
