@@ -149,7 +149,7 @@ There is no config file; flags and the baseline file are the interface. A script
 
 ## Exit codes
 
-`src/exit-code.ts` maps each mutation result **when no baseline file is present**:
+`src/engine/score/exit-code.ts` maps each mutation result **when no baseline file is present**:
 
 | Result                        | Code |
 | ----------------------------- | ---- |
@@ -161,7 +161,7 @@ There is no config file; flags and the baseline file are the interface. A script
 | Failed restore                | 4    |
 | Interrupt                     | 130  |
 
-When one run has several results, the process exits with the highest code. A timed-out mutation counts as killed in the score printed by `src/report.ts`. `--help` and a successful `--scan` exit 0 without that score.
+When one run has several results, the process exits with the highest code. A timed-out mutation counts as killed in the score printed by `src/engine/score/report.ts`. `--help` and a successful `--scan` exit 0 without that score.
 
 ## Baselines
 
