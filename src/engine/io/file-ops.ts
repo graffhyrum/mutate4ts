@@ -2,30 +2,26 @@ import { Data, Effect } from "effect";
 import { causeMessage } from "./cause-message.ts";
 
 class FileError extends Data.TaggedError("FileError")<{ path: string; cause: unknown }> {
-  get message(): string {
+  get message() {
     return `${this.path}: ${causeMessage(this.cause)}`;
   }
 }
 
 class RestoreError extends Data.TaggedError("RestoreError")<{ path: string; cause: unknown }> {
-  get message(): string {
+  get message() {
     return `${this.path} may still contain a mutation. Restore it (for example from version control). Cause: ${causeMessage(this.cause)}`;
   }
 }
 
-function writeTemporaryMutation(path: string, content: string): Effect.Effect<void, FileError> {
+function writeTemporaryMutation(path: string, content: string) {
   return bunWrite(path, content, (cause) => new FileError({ path, cause }));
 }
 
-function restoreOriginal(path: string, original: string): Effect.Effect<void, RestoreError> {
+function restoreOriginal(path: string, original: string) {
   return bunWrite(path, original, (cause) => new RestoreError({ path, cause }));
 }
 
-function bunWrite<E>(
-  path: string,
-  content: string,
-  toError: (cause: unknown) => E,
-): Effect.Effect<void, E> {
+function bunWrite<E>(path: string, content: string, toError: (cause: unknown) => E) {
   return Effect.tryPromise({
     try: () => Bun.write(path, content).then(() => undefined),
     catch: toError,

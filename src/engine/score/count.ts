@@ -5,20 +5,20 @@ export class AggregatedRun {
   readonly #allResults: MutationResult[] = [];
   readonly #perFileResults = new Map<string, MutationResult[]>();
 
-  get violationsByFile(): Map<string, number> {
+  get violationsByFile() {
     return this.#violationsByFile;
   }
 
-  get allResults(): MutationResult[] {
+  get allResults() {
     return this.#allResults;
   }
 
-  get perFileResults(): Map<string, MutationResult[]> {
+  get perFileResults() {
     return this.#perFileResults;
   }
 }
 
-export function createAggregatedRun(): AggregatedRun {
+export function createAggregatedRun() {
   return new AggregatedRun();
 }
 
@@ -26,10 +26,13 @@ export function recordFileResults(
   agg: AggregatedRun,
   filePath: string,
   results: readonly MutationResult[],
-): void {
+) {
   const copies = [...results];
+
   agg.perFileResults.set(filePath, copies);
+
   agg.allResults.push(...copies);
+
   mergeResults(agg.violationsByFile, filePath, results);
 }
 
@@ -37,25 +40,29 @@ export function mergeResults(
   target: Map<string, number>,
   filePath: string,
   results: readonly MutationResult[],
-): void {
+) {
   const prior = target.get(filePath) ?? 0;
+
   target.set(filePath, prior + countSurvivors(results));
 }
 
-export function countSurvivors(results: readonly MutationResult[]): number {
+export function countSurvivors(results: readonly MutationResult[]) {
   return results.filter((r) => r.outcome.status === "survived").length;
 }
 
-export function hasMutationError(results: readonly MutationResult[]): boolean {
+export function hasMutationError(results: readonly MutationResult[]) {
   return results.some((r) => r.outcome.status === "error");
 }
 
-export function mutationToolExitCode(results: readonly MutationResult[]): 0 | 1 | 3 {
+export function mutationToolExitCode(results: readonly MutationResult[]) {
   let code: 0 | 1 | 3 = 0;
+
   for (const r of results) {
     const mapped = OUTCOME_EXIT[r.outcome.status];
+
     if (mapped > code) code = mapped;
   }
+
   return code;
 }
 

@@ -37,35 +37,35 @@ export class MutationSite {
     this.#column = init.column;
   }
 
-  get filePath(): string {
+  get filePath() {
     return this.#filePath;
   }
 
-  get span(): MutationSpan {
+  get span() {
     return this.#span;
   }
 
-  get originalText(): string {
+  get originalText() {
     return this.#originalText;
   }
 
-  get mutatedText(): string {
+  get mutatedText() {
     return this.#mutatedText;
   }
 
-  get category(): MutationCategory {
+  get category() {
     return this.#category;
   }
 
-  get description(): string {
+  get description() {
     return this.#description;
   }
 
-  get line(): number {
+  get line() {
     return this.#line;
   }
 
-  get column(): number {
+  get column() {
     return this.#column;
   }
 }
@@ -79,7 +79,7 @@ export function mutationSite(init: {
   readonly description: string;
   readonly line: number;
   readonly column: number;
-}): MutationSite {
+}) {
   return new MutationSite(init);
 }
 
@@ -95,7 +95,7 @@ type MutatorDef<T extends ts.Node> = {
 function adaptMutator<T extends ts.Node>(
   isTarget: (node: ts.Node) => node is T,
   mutate: (node: T, sf: ts.SourceFile, fp: string) => readonly MutationSite[],
-): MutatorDef<ts.Node> {
+) {
   return {
     isTarget: (node: ts.Node): node is ts.Node => isTarget(node),
     mutate: (node: ts.Node, sf: ts.SourceFile, fp: string) =>
@@ -104,4 +104,5 @@ function adaptMutator<T extends ts.Node>(
 }
 
 export { adaptMutator };
+
 export type { MutationCategory, MutatorDef };

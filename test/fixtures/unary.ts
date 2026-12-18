@@ -1,16 +1,16 @@
-function invert(value: boolean): boolean {
+function invert(value: boolean) {
   return !value;
 }
 
-function negate(n: number): number {
+function negate(n: number) {
   return -n;
 }
 
-function getZero(): number {
+function getZero() {
   return 0;
 }
 
-function getOne(): number {
+function getOne() {
   return 1;
 }
 

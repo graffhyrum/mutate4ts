@@ -88,6 +88,7 @@ describe("partialPaths", () => {
       "MM",
       "",
     ].join("\n");
+
     expect(partialPaths(porcelain)).toEqual([
       "src/a.ts",
       "src/renamed.ts",

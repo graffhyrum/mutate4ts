@@ -1,4 +1,4 @@
-function causeMessage(cause: unknown): string {
+function causeMessage(cause: unknown) {
   return cause instanceof Error ? cause.message : String(cause);
 }
 

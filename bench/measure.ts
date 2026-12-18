@@ -37,47 +37,47 @@ export class MeasureReport {
     this.#data = data;
   }
 
-  label(): string {
+  label() {
     return this.#data.label;
   }
 
-  wallMs(): number {
+  wallMs() {
     return this.#data.wallMs;
   }
 
-  exitCode(): number {
+  exitCode() {
     return this.#data.exitCode;
   }
 
-  counts(): Record<Outcome, number> {
+  counts() {
     return this.#data.counts;
   }
 
-  outcomes(): ReadonlyMap<string, Outcome> {
+  outcomes() {
     return new Map(Object.entries(this.#data.outcomes));
   }
 
-  treeChanges(): readonly string[] {
+  treeChanges() {
     return this.#data.treeChanges;
   }
 
-  inPlaceWrites(): readonly string[] {
+  inPlaceWrites() {
     return this.#data.inPlaceWrites;
   }
 
-  peakRunRssKb(): number {
+  peakRunRssKb() {
     return this.#data.peakRunRssKb;
   }
 
-  peakRunProcesses(): number {
+  peakRunProcesses() {
     return this.#data.peakRunProcesses;
   }
 
-  minMemAvailableKb(): number {
+  minMemAvailableKb() {
     return this.#data.minMemAvailableKb;
   }
 
-  toJSON(): MeasureData {
+  toJSON() {
     return this.#data;
   }
 }
@@ -88,7 +88,7 @@ const WATCH_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 
 const HELP = `Usage: bun bench/measure.ts --label <name> --engine <dir> --target <dir> --files <list> --out <dir> [--concurrency <n>] [--no-cache]`;
 
-async function main(): Promise<void> {
+async function main() {
   const parsed = parseArgs({
     args: process.argv.slice(2),
     options: {
@@ -103,11 +103,15 @@ async function main(): Promise<void> {
     },
     strict: true,
   });
+
   const v = parsed.values;
+
   if (v.help === true) {
     console.log(HELP);
+
     return;
   }
+
   if (
     v.label === undefined ||
     v.engine === undefined ||
@@ -116,8 +120,10 @@ async function main(): Promise<void> {
     v.out === undefined
   ) {
     console.error(HELP);
+
     process.exit(2);
   }
+
   const report = await measureRun({
     label: v.label,
     engine: v.engine,
@@ -127,6 +133,7 @@ async function main(): Promise<void> {
     noCache: v["no-cache"] === true,
     out: v.out,
   });
+
   console.log(
     `${report.label()}: ${(report.wallMs() / 1000).toFixed(2)}s exit=${report.exitCode()} ` +
       `killed=${report.counts().KILLED} survived=${report.counts().SURVIVED} ` +
@@ -136,12 +143,16 @@ async function main(): Promise<void> {
   );
 }
 
-export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
+export async function measureRun(input: MeasureInput) {
   const before = await snapshotTree(input.target);
+
   const watched = new Map<string, string>();
+
   for (const [file, hash] of before) {
     if (file.split(sep).some((part) => part.startsWith("."))) continue;
+
     if (!WATCH_EXTENSIONS.has(extname(file))) continue;
+
     watched.set(file, hash);
   }
 
@@ -152,23 +163,28 @@ export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
   const inPlaceWrites = new Set<string>();
   let sampling = false;
 
-  const sample = async (): Promise<void> => {
+  const sample = async () => {
     if (sampling) return;
+
     sampling = true;
+
     try {
       const [mem, [rss, processes]] = await Promise.all([
         memAvailableKb(),
         sampleRunMemory(resolve(input.engine), rootPid),
       ]);
+
       minMemAvailableKb = Math.min(minMemAvailableKb, mem);
+
       peakRunRssKb = Math.max(peakRunRssKb, rss);
+
       peakRunProcesses = Math.max(peakRunProcesses, processes);
     } finally {
       sampling = false;
     }
   };
 
-  const watch = async (): Promise<void> => {
+  const watch = async () => {
     await Promise.all(
       [...watched].map(async ([file, hash]) => {
         const bytes = new Uint8Array(
@@ -176,7 +192,9 @@ export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
             .arrayBuffer()
             .catch(() => new ArrayBuffer(0)),
         );
+
         const now = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+
         if (now !== hash) inPlaceWrites.add(file);
       }),
     );
@@ -184,6 +202,7 @@ export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
 
   const memoryTimer = setInterval(() => void sample(), SAMPLE_MS);
   const watchTimer = setInterval(() => void watch(), WATCH_MS);
+
   const argv = [
     process.execPath,
     join(resolve(input.engine), "src/index.ts"),
@@ -194,20 +213,29 @@ export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
     ...(input.noCache ? ["--no-cache"] : []),
     ...input.files.flatMap((file) => ["--files", file]),
   ];
+
   const started = performance.now();
   const proc = Bun.spawn(argv, { cwd: input.target, stdout: "pipe", stderr: "pipe" });
+
   rootPid = proc.pid;
+
   const [stdout, stderr] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
   ]);
+
   const exitCode = await proc.exited;
+
   const wallMs = performance.now() - started;
+
   clearInterval(memoryTimer);
+
   clearInterval(watchTimer);
+
   await Promise.all([sample(), watch()]);
 
   const outcomes = parseOutcomes(stdout);
+
   const report = new MeasureReport({
     label: input.label,
     wallMs,
@@ -220,49 +248,66 @@ export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
     peakRunProcesses,
     minMemAvailableKb: Number.isFinite(minMemAvailableKb) ? minMemAvailableKb : 0,
   });
+
   await Bun.write(join(input.out, `${input.label}.json`), JSON.stringify(report, null, 2));
+
   await Bun.write(join(input.out, `${input.label}.log`), `${stdout}\n${stderr}`);
+
   return report;
 }
 
-export async function snapshotTree(root: string): Promise<Map<string, string>> {
+export async function snapshotTree(root: string) {
   const entries = await readdir(root, { recursive: true });
+
   const out = new Map<string, string>();
+
   await Promise.all(
     entries.map(async (rel) => {
       if (rel.split(sep)[0] === ".git") return;
+
       const abs = join(root, rel);
+
       const info = await lstat(abs).catch(() => null);
+
       if (info === null) return;
+
       if (info.isSymbolicLink()) {
         out.set(rel, `link:${await readlink(abs).catch(() => "gone")}`);
+
         return;
       }
+
       if (!info.isFile()) return;
+
       const bytes = new Uint8Array(await Bun.file(abs).arrayBuffer());
+
       out.set(rel, new Bun.CryptoHasher("sha256").update(bytes).digest("hex"));
     }),
   );
+
   return out;
 }
 
-export function diffTrees(
-  before: ReadonlyMap<string, string>,
-  after: ReadonlyMap<string, string>,
-): string[] {
+export function diffTrees(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>) {
   const changes: string[] = [];
+
   for (const [key, value] of after) {
     const prior = before.get(key);
+
     if (prior === undefined) changes.push(`added:${key}`);
     else if (prior !== value) changes.push(`changed:${key}`);
   }
+
   for (const key of before.keys()) if (!after.has(key)) changes.push(`removed:${key}`);
+
   return changes.sort();
 }
 
-async function memAvailableKb(): Promise<number> {
+async function memAvailableKb() {
   const text = await Bun.file("/proc/meminfo").text();
+
   const match = /^MemAvailable:\s+(\d+) kB/m.exec(text);
+
   return match?.[1] === undefined ? 0 : Number(match[1]);
 }
 

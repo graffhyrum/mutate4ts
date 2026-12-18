@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { toMutationSpan, getSpanPosition } from "../engine/ast/span.ts";
 import { adaptMutator, mutationSite } from "./types.ts";
-import type { MutatorDef, MutationSite } from "./types.ts";
+import type { MutatorDef } from "./types.ts";
 
 function isTrueKeyword(node: ts.Node): node is ts.Node {
   return node.kind === ts.SyntaxKind.TrueKeyword;
@@ -15,19 +15,11 @@ function isNumericLiteral(node: ts.Node): node is ts.NumericLiteral {
   return ts.isNumericLiteral(node);
 }
 
-function mutateTrueLiteral(
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  filePath: string,
-): readonly MutationSite[] {
+function mutateTrueLiteral(node: ts.Node, sourceFile: ts.SourceFile, filePath: string) {
   return [buildLiteralSite(node, sourceFile, filePath, "true", "false")];
 }
 
-function mutateFalseLiteral(
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  filePath: string,
-): readonly MutationSite[] {
+function mutateFalseLiteral(node: ts.Node, sourceFile: ts.SourceFile, filePath: string) {
   return [buildLiteralSite(node, sourceFile, filePath, "false", "true")];
 }
 
@@ -35,9 +27,11 @@ function mutateNumericLiteral(
   node: ts.NumericLiteral,
   sourceFile: ts.SourceFile,
   filePath: string,
-): readonly MutationSite[] {
+) {
   if (node.text === "0") return [buildLiteralSite(node, sourceFile, filePath, "0", "1")];
+
   if (node.text === "1") return [buildLiteralSite(node, sourceFile, filePath, "1", "0")];
+
   return [];
 }
 
@@ -47,9 +41,10 @@ function buildLiteralSite(
   filePath: string,
   from: string,
   to: string,
-): MutationSite {
+) {
   const span = toMutationSpan(node, sourceFile);
   const { line, column } = getSpanPosition(sourceFile, span);
+
   return mutationSite({
     filePath,
     span,

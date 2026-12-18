@@ -8,32 +8,39 @@ export class SignalGuard {
 
   constructor(controller: AbortController) {
     this.#controller = controller;
+
     const onSignal = (signal: "SIGINT" | "SIGTERM") => () => {
       if (this.#code !== undefined) return;
+
       this.#code = signalExitCode(signal);
+
       this.#controller.abort();
     };
+
     this.#onSigint = onSignal("SIGINT");
     this.#onSigterm = onSignal("SIGTERM");
+
     process.on("SIGINT", this.#onSigint);
+
     process.on("SIGTERM", this.#onSigterm);
   }
 
-  detach(): void {
+  detach() {
     process.off("SIGINT", this.#onSigint);
+
     process.off("SIGTERM", this.#onSigterm);
   }
 
-  terminationCode(): number | undefined {
+  terminationCode() {
     return this.#code;
   }
 }
 
-export function attachOsSignals(controller: AbortController): SignalGuard {
+export function attachOsSignals(controller: AbortController) {
   return new SignalGuard(controller);
 }
 
-export function ttySize(): { readonly columns?: number; readonly rows?: number } {
+export function ttySize() {
   return {
     columns: process.stderr.columns,
     rows: process.stderr.rows,

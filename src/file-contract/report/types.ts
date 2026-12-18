@@ -24,44 +24,45 @@ export type BaselineDocument = {
 
 export type RenamePair = { from: string; to: string };
 
-export function baselineFiles(doc: BaselineDocument): Record<string, number> {
+export function baselineFiles(doc: BaselineDocument) {
   return doc.files;
 }
 
-export function renameFrom(pair: RenamePair): string {
+export function renameFrom(pair: RenamePair) {
   return pair.from;
 }
 
-export function renameTo(pair: RenamePair): string {
+export function renameTo(pair: RenamePair) {
   return pair.to;
 }
 
-export function tallyReportFiles(files: readonly QualityReportFile[]): readonly [number, number] {
+export function tallyReportFiles(files: readonly QualityReportFile[]) {
   const failed = files.filter((file) => file.status === "fail").length;
   const violations = files.reduce((sum, file) => sum + file.violations, 0);
+
   return [failed, violations];
 }
 
-export function reportExitCode(report: QualityReport): number {
+export function reportExitCode(report: QualityReport) {
   return report.exitCode;
 }
 
-export function reportOk(report: QualityReport): boolean {
+export function reportOk(report: QualityReport) {
   return report.ok;
 }
 
-export function reportFileCount(report: QualityReport): number {
+export function reportFileCount(report: QualityReport) {
   return report.files.length;
 }
 
-export function reportFirstPath(report: QualityReport): string | undefined {
+export function reportFirstPath(report: QualityReport) {
   return report.files[0]?.path;
 }
 
-export function reportFailedTotal(report: QualityReport): number {
+export function reportFailedTotal(report: QualityReport) {
   return report.totals.failed;
 }
 
-export function reportViolationTotal(report: QualityReport): number {
+export function reportViolationTotal(report: QualityReport) {
   return report.totals.violations;
 }

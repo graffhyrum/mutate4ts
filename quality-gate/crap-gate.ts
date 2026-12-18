@@ -12,11 +12,15 @@ const score = await capture([
   "**/*.test.ts",
   "--quiet",
 ]);
+
 if (score.exitCode !== 0) fail("score", score);
 
 function fail(label: string, result: Capture): never {
   process.stderr.write(`crap4ts: ${label} failed (exit ${result.exitCode})\n`);
+
   if (result.stdout.length > 0) process.stdout.write(result.stdout);
+
   if (result.stderr.length > 0) process.stderr.write(result.stderr);
+
   process.exit(result.exitCode);
 }

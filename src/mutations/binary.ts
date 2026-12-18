@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { toMutationSpan, extractOriginalText, getSpanPosition } from "../engine/ast/span.ts";
 import { adaptMutator, mutationSite } from "./types.ts";
-import type { MutatorDef, MutationSite } from "./types.ts";
+import type { MutatorDef } from "./types.ts";
 
 const binarySwaps: ReadonlyMap<ts.SyntaxKind, readonly ts.SyntaxKind[]> = new Map([
   [ts.SyntaxKind.PlusToken, [ts.SyntaxKind.MinusToken]],
@@ -41,25 +41,24 @@ function isBinaryExpression(node: ts.Node): node is ts.BinaryExpression {
   return ts.isBinaryExpression(node);
 }
 
-function mutateBinary(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
-  filePath: string,
-): readonly MutationSite[] {
+function mutateBinary(node: ts.BinaryExpression, sourceFile: ts.SourceFile, filePath: string) {
   const swaps = binarySwaps.get(node.operatorToken.kind);
+
   if (!swaps) return [];
+
   if (isPlusOnStrings(node)) return [];
+
   return swaps.map((target) => buildBinarySite(node, sourceFile, filePath, target));
 }
 
-function isPlusOnStrings(node: ts.BinaryExpression): boolean {
+function isPlusOnStrings(node: ts.BinaryExpression) {
   return (
     node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
     (isStringNode(node.left) || isStringNode(node.right))
   );
 }
 
-function isStringNode(node: ts.Node): boolean {
+function isStringNode(node: ts.Node) {
   return (
     ts.isStringLiteral(node) ||
     ts.isTemplateExpression(node) ||
@@ -72,12 +71,15 @@ function buildBinarySite(
   sourceFile: ts.SourceFile,
   filePath: string,
   targetKind: ts.SyntaxKind,
-): MutationSite {
+) {
   const span = toMutationSpan(node.operatorToken, sourceFile);
   const from = extractOriginalText(sourceFile, span);
   const to = operatorText.get(targetKind);
+
   if (!to) throw new Error(`No operator text for ${targetKind}`);
+
   const { line, column } = getSpanPosition(sourceFile, span);
+
   return mutationSite({
     filePath,
     span,

@@ -9,36 +9,34 @@ export class MutationSpan {
     this.#end = end;
   }
 
-  get start(): number {
+  get start() {
     return this.#start;
   }
 
-  get end(): number {
+  get end() {
     return this.#end;
   }
 }
 
-export function mutationSpan(start: number, end: number): MutationSpan {
+export function mutationSpan(start: number, end: number) {
   return new MutationSpan(start, end);
 }
 
-function toMutationSpan(node: ts.Node, sourceFile: ts.SourceFile): MutationSpan {
+function toMutationSpan(node: ts.Node, sourceFile: ts.SourceFile) {
   return new MutationSpan(node.getStart(sourceFile), node.getEnd());
 }
 
-function getSpanPosition(
-  sourceFile: ts.SourceFile,
-  span: MutationSpan,
-): { readonly line: number; readonly column: number } {
+function getSpanPosition(sourceFile: ts.SourceFile, span: MutationSpan) {
   const pos = ts.getLineAndCharacterOfPosition(sourceFile, span.start);
+
   return { line: pos.line + 1, column: pos.character };
 }
 
-function extractOriginalText(sourceFile: ts.SourceFile, span: MutationSpan): string {
+function extractOriginalText(sourceFile: ts.SourceFile, span: MutationSpan) {
   return sourceFile.text.slice(span.start, span.end);
 }
 
-function parseSourceFile(text: string, filePath: string): ts.SourceFile {
+function parseSourceFile(text: string, filePath: string) {
   return ts.createSourceFile(
     filePath,
     text,
@@ -48,22 +46,25 @@ function parseSourceFile(text: string, filePath: string): ts.SourceFile {
   );
 }
 
-function walkAst(sourceFile: ts.SourceFile, visitor: (node: ts.Node) => void): void {
+function walkAst(sourceFile: ts.SourceFile, visitor: (node: ts.Node) => void) {
   visitNode(sourceFile, visitor);
 }
 
 function visitNode(node: ts.Node, visitor: (node: ts.Node) => void): void {
   if (isTypeOnlyNode(node)) return;
+
   visitor(node);
+
   ts.forEachChild(node, (child) => visitNode(child, visitor));
 }
 
-function isTypeOnlyNode(node: ts.Node): boolean {
+function isTypeOnlyNode(node: ts.Node) {
   return ts.isTypeNode(node) || ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node);
 }
 
-function detectScriptKind(filePath: string): ts.ScriptKind {
+function detectScriptKind(filePath: string) {
   if (filePath.endsWith(".tsx") || filePath.endsWith(".jsx")) return ts.ScriptKind.TSX;
+
   return ts.ScriptKind.TS;
 }
 

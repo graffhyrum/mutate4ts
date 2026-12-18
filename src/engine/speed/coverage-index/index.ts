@@ -12,11 +12,11 @@ export class CoverageSnapshot {
     this.#durations = durations;
   }
 
-  lines(): Record<string, Record<string, readonly string[]>> {
+  lines() {
     return this.#lines;
   }
 
-  durations(): Record<string, number> {
+  durations() {
     return this.#durations;
   }
 }
@@ -36,35 +36,43 @@ export class CoverageIndex {
     this.#durations = durations;
   }
 
-  snapshot(): CoverageSnapshot {
+  snapshot() {
     const lines: Record<string, Record<string, readonly string[]>> = {};
+
     for (const [file, byLine] of this.#lines) {
       const entries: Record<string, readonly string[]> = {};
+
       for (const [line, tests] of byLine) entries[String(line)] = tests;
+
       lines[file] = entries;
     }
+
     return new CoverageSnapshot(lines, Object.fromEntries(this.#durations));
   }
 
-  static fromSnapshot(root: string, data: CoverageSnapshot): CoverageIndex {
+  static fromSnapshot(root: string, data: CoverageSnapshot) {
     const lines = new Map<string, Map<number, readonly string[]>>();
+
     for (const [file, byLine] of Object.entries(data.lines())) {
       const entries = new Map<number, readonly string[]>();
+
       for (const [line, tests] of Object.entries(byLine)) entries.set(Number(line), tests);
+
       lines.set(file, entries);
     }
+
     return new CoverageIndex(root, lines, new Map(Object.entries(data.durations())));
   }
 
-  coveringTests(filePath: string, lines: readonly number[]): readonly string[] {
+  coveringTests(filePath: string, lines: readonly number[]) {
     return testsForLines(this.#lines, sourceKey(this.#root, filePath), lines);
   }
 
-  durationMs(testFiles: readonly string[]): number {
+  durationMs(testFiles: readonly string[]) {
     return sumDurations(this.#durations, testFiles);
   }
 
-  totalDurationMs(): number {
+  totalDurationMs() {
     return sumDurations(this.#durations, [...this.#durations.keys()]);
   }
 }
@@ -73,33 +81,40 @@ function testsForLines(
   lines: ReadonlyMap<string, ReadonlyMap<number, readonly string[]>>,
   filePath: string,
   wanted: readonly number[],
-): readonly string[] {
+) {
   const byLine = lines.get(filePath);
+
   if (byLine === undefined) return [];
+
   const tests = new Set<string>();
+
   for (const line of wanted) {
     const hits = byLine.get(line);
+
     if (hits === undefined) continue;
+
     for (const test of hits) tests.add(test);
   }
+
   return [...tests].sort();
 }
 
-function sumDurations(
-  durations: ReadonlyMap<string, number>,
-  testFiles: readonly string[],
-): number {
+function sumDurations(durations: ReadonlyMap<string, number>, testFiles: readonly string[]) {
   let sum = 0;
+
   for (const file of testFiles) sum += durations.get(file) ?? 0;
+
   return sum;
 }
 
-function sourceKey(root: string, filePath: string): string {
+function sourceKey(root: string, filePath: string) {
   const abs = isAbsolute(filePath) ? filePath : join(root, filePath);
+
   return normalizeKey(relative(root, abs));
 }
 
-function normalizeKey(filePath: string): string {
+function normalizeKey(filePath: string) {
   const posix = filePath.replaceAll("\\", "/");
+
   return posix.startsWith("./") ? posix.slice(2) : posix;
 }

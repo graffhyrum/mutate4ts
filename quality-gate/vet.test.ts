@@ -34,7 +34,8 @@ const labels = [
   "crap4ts",
   "deslop",
 ];
-const passed = async (): Promise<StepOutcome> => StepOutcome.passed();
+
+const passed = async () => StepOutcome.passed();
 
 function gateStep(
   id: string,
@@ -43,7 +44,7 @@ function gateStep(
     readonly kind?: "prepare" | "concurrent";
     readonly run?: (signal: AbortSignal) => Promise<StepOutcome>;
   } = {},
-): GateStep {
+) {
   return new GateStep({
     id,
     label: id,
@@ -53,7 +54,7 @@ function gateStep(
   });
 }
 
-function summary(id: string): StepSummary {
+function summary(id: string) {
   return new StepSummary(id, id, "concurrent");
 }
 
@@ -61,16 +62,17 @@ function report(
   id: string,
   status: "passed" | "failed" | "cancelled" | "skipped",
   durationMs: number,
-): StepReport {
+) {
   return new StepReport(id, id, status, durationMs);
 }
 
-function failure(id: string, exitCode = 1, stderr = ""): FailedStep {
+function failure(id: string, exitCode = 1, stderr = "") {
   return new FailedStep(id, id, 1, StepOutcome.failed(exitCode, "", stderr));
 }
 
 function memoryStream(details: Partial<WritableTarget> = {}) {
   let value = "";
+
   return {
     stream: { write: (chunk: string) => (value += chunk), ...details } satisfies WritableTarget,
     text: () => value,
@@ -79,6 +81,7 @@ function memoryStream(details: Partial<WritableTarget> = {}) {
 
 test("vet lists the nine gates with fmt first and deslop last", () => {
   const rows = stepRows();
+
   expect(rows.map((row) => row[0])).toEqual(labels);
   expect(rows[0]?.slice(1)).toEqual(["bun", "run", "fmt"]);
   expect(rows[1]?.slice(1)).toEqual(["bun", "audit"]);
@@ -88,13 +91,18 @@ test("vet lists the nine gates with fmt first and deslop last", () => {
 
 async function noGateRun(argv: string[]) {
   let calls = 0;
+
   const run = async () => {
     calls += 1;
+
     return passed();
   };
+
   const out: string[] = [];
   const err: string[] = [];
+
   const code = await runMain(argv, run, push(out), push(err));
+
   return { code, out: out.join(""), err: err.join(""), calls };
 }
 
@@ -127,6 +135,7 @@ test("an unknown argument is rejected without running gates", async () => {
 
 test("an unknown argument after a known one is rejected", async () => {
   const result = await noGateRun(["bun", "vet.ts", "--quiet", "--extra"]);
+
   expect(result.code).toBe(2);
   expect(result.err).toContain("unknown argument --extra");
   expect(result.calls).toBe(0);
@@ -134,6 +143,7 @@ test("an unknown argument after a known one is rejected", async () => {
 
 test("preflight rejects a bun subcommand that is not a built-in", () => {
   expect(preflight([])).toBeNull();
+
   const step = {
     id: "bad",
     label: "bad",
@@ -143,25 +153,35 @@ test("preflight rejects a bun subcommand that is not a built-in", () => {
     rule: "none",
     fix: "none",
   } satisfies VetStep;
+
   expect(preflight([step])).toContain('no built-in "unknown"');
 });
 
 test("quiet and the default both run every gate", async () => {
   const seen: string[] = [];
+
   const run = async (id: string) => {
     seen.push(id);
+
     return passed();
   };
+
   const out: string[] = [];
   const err: string[] = [];
+
   expect(await runVet(true, run, push(out), push(err))).toBe(0);
+
   expect(err).toEqual([]);
   expect(out).toEqual([]);
   expect(new Set(seen)).toEqual(new Set(labels));
   expect(seen[0]).toBe("fmt");
+
   seen.length = 0;
+
   err.length = 0;
+
   expect(await runVet(false, run, push([]), push(err), { CI: "1" })).toBe(0);
+
   expect(err[0]).toBe("vet: running 9 checks\n");
   expect(err.at(-1)).toMatch(/^vet: 9\/9 checks passed \(\d+ms\)\n$/);
   expect(new Set(seen)).toEqual(new Set(labels));
@@ -169,14 +189,20 @@ test("quiet and the default both run every gate", async () => {
 
 test("a failing gate cancels the rest and prints structured output", async () => {
   let calls = 0;
-  const run = async (id: string): Promise<StepOutcome> => {
+
+  const run = async (id: string) => {
     calls += 1;
+
     if (id === "typecheck") return StepOutcome.failed(4, "out", "bad");
+
     return passed();
   };
+
   const out: string[] = [];
   const err: string[] = [];
+
   expect(await runVet(false, run, push(out), push(err))).toBe(4);
+
   expect(calls).toBeLessThan(labels.length);
   expect(out.join("")).toContain("out");
   expect(err.join("")).toContain('vet: step "typecheck" failed (exit 4)');
@@ -188,16 +214,19 @@ test("a failing gate cancels the rest and prints structured output", async () =>
 });
 
 test("a reporter write failure cannot turn a failed check into success", async () => {
-  const run = async (id: string): Promise<StepOutcome> =>
+  const run = async (id: string) =>
     id === "typecheck" ? StepOutcome.failed(4, "", "bad") : passed();
-  const writeErr = (chunk: string): void => {
+
+  const writeErr = (chunk: string) => {
     if (chunk.includes("✗ typecheck")) throw new Error("writer failed");
   };
+
   expect(await runVet(false, run, () => undefined, writeErr, { CI: "1" })).not.toBe(0);
 });
 
 test("recursive invocation is rejected before a check runs", () => {
   expect(recursionBlock(["bun", "vet.ts"], {})).toBeNull();
+
   expect(recursionBlock(["bun", "vet.ts", "--help"], { [VET_ACTIVE_ENV]: "fmt" })).toContain(
     'recursive invocation inside "fmt"',
   );
@@ -239,12 +268,14 @@ test("a dependency cycle is rejected", () => {
 test("preparation checks run serially before concurrent checks", async () => {
   const ran: string[] = [];
   const events: GateEvent[] = [];
+
   const outcome = await runGate(
     [
       gateStep("format-fix", {
         kind: "prepare",
         run: async () => {
           ran.push("fmt");
+
           return passed();
         },
       }),
@@ -252,20 +283,24 @@ test("preparation checks run serially before concurrent checks", async () => {
         kind: "prepare",
         run: async () => {
           ran.push("lint");
+
           return passed();
         },
       }),
       gateStep("typecheck", {
         run: async () => {
           ran.push("typecheck");
+
           return passed();
         },
       }),
     ],
     { onEvent: (event) => events.push(event) },
   );
+
   expect(outcome.ok).toBe(true);
   expect(ran).toEqual(["fmt", "lint", "typecheck"]);
+
   expect(events.filter((event) => event.type === "step:started").map((event) => event.id)).toEqual([
     "format-fix",
     "lint-fix",
@@ -276,22 +311,31 @@ test("preparation checks run serially before concurrent checks", async () => {
 test("independent checks overlap and dependencies wait for their prerequisites", async () => {
   const started = new Set<string>();
   let releaseBoth = () => {};
+
   const bothStarted = new Promise<void>((resolve) => {
     releaseBoth = resolve;
   });
+
   const work = (id: string) => async () => {
     started.add(id);
+
     if (started.size === 2) releaseBoth();
+
     await bothStarted;
+
     return passed();
   };
+
   let testFinished = false;
+
   const outcome = await runGate([
     gateStep("fmt", { run: work("fmt") }),
     gateStep("test", {
       run: async () => {
         await work("test")();
+
         testFinished = true;
+
         return passed();
       },
     }),
@@ -299,16 +343,19 @@ test("independent checks overlap and dependencies wait for their prerequisites",
       after: ["test"],
       run: async () => {
         expect(testFinished).toBe(true);
+
         return passed();
       },
     }),
   ]);
+
   expect(outcome.ok).toBe(true);
   expect(started).toEqual(new Set(["fmt", "test"]));
 });
 
 test("a failed check cancels in-flight work and skips unscheduled dependents", async () => {
   const events: GateEvent[] = [];
+
   const outcome = await runGate(
     [
       gateStep("slow", {
@@ -326,13 +373,16 @@ test("a failed check cancels in-flight work and skips unscheduled dependents", a
     ],
     { onEvent: (event) => events.push(event) },
   );
+
   expect(outcome.ok).toBe(false);
   expect(outcome.reason).toBe("step-failed");
+
   expect(outcome.steps.map((step) => [step.id, step.status])).toEqual([
     ["slow", "cancelled"],
     ["broken", "failed"],
     ["dependent", "skipped"],
   ]);
+
   expect(events.some((event) => event.type === "step:started" && event.id === "dependent")).toBe(
     false,
   );
@@ -340,22 +390,26 @@ test("a failed check cancels in-flight work and skips unscheduled dependents", a
 
 test("a preparation failure prevents later preparation and concurrent checks", async () => {
   const ran: string[] = [];
+
   const outcome = await runGate([
     gateStep("fix", { kind: "prepare", run: async () => StepOutcome.failed(3, "", "failed") }),
     gateStep("format", {
       kind: "prepare",
       run: async () => {
         ran.push("format");
+
         return passed();
       },
     }),
     gateStep("check", {
       run: async () => {
         ran.push("check");
+
         return passed();
       },
     }),
   ]);
+
   expect(outcome.ok).toBe(false);
   expect(ran).toEqual([]);
   expect(outcome.steps.map((step) => step.status)).toEqual(["failed", "skipped", "skipped"]);
@@ -365,37 +419,54 @@ test("stream mode prints incremental checks and the final total", () => {
   const err = memoryStream({ isTTY: false });
   const reporter = new Reporter({ mode: "auto", stream: err.stream, env: {} });
   const outcome = GateOutcome.passed([report("fmt", "passed", 7)], 137);
+
   const events = [
     GateEvent.started([summary("fmt")]),
     GateEvent.stepStarted(summary("fmt")),
     GateEvent.stepFinished(report("fmt", "passed", 7)),
     GateEvent.finished(outcome),
   ];
+
   for (const event of events) reporter.onEvent(event);
+
   expect(err.text()).toBe("vet: running 1 checks\n✓ fmt (7ms)\nvet: 1/1 checks passed (137ms)\n");
+
   reporter.dispose();
 });
 
 test("TTY mode ends with the aligned summary and rows, then restores the cursor", () => {
   const err = memoryStream({ isTTY: true, rows: 10, columns: 80 });
   let now = 1_000_000;
+
   const reporter = new Reporter({
     mode: "auto",
     stream: err.stream,
     env: { NO_COLOR: "1" },
     nowNs: () => now,
   });
+
   const ids = ["fmt", "audit", "later", "next", "cancelled", "cancelled-next", "broken"];
+
   reporter.onEvent(GateEvent.started(ids.map(summary)));
+
   reporter.onEvent(GateEvent.stepStarted(summary("fmt")));
+
   now += 7_000_000;
+
   reporter.onEvent(GateEvent.stepFinished(report("fmt", "passed", 7)));
+
   reporter.onEvent(GateEvent.stepFinished(report("audit", "passed", 130)));
+
   reporter.onEvent(GateEvent.stepFinished(report("broken", "failed", 1)));
+
   reporter.onEvent(GateEvent.stepSkipped(summary("later")));
+
   reporter.onEvent(GateEvent.stepSkipped(summary("next")));
+
   reporter.onEvent(GateEvent.stepFinished(report("cancelled", "cancelled", 1)));
+
   reporter.onEvent(GateEvent.stepFinished(report("cancelled-next", "cancelled", 1)));
+
   reporter.onEvent(
     GateEvent.finished(
       new GateOutcome({
@@ -416,7 +487,9 @@ test("TTY mode ends with the aligned summary and rows, then restores the cursor"
       }),
     ),
   );
+
   reporter.dispose();
+
   expect(err.text()).toContain("vet: 1 failed, 2/7 passed (137ms)\n");
   expect(err.text()).toContain("✓ fmt  7ms\n");
   expect(err.text()).toContain("✓ audit  130ms\n");
@@ -433,10 +506,15 @@ test("stream mode summarizes skipped checks and bounds long failure output", () 
   const err = memoryStream({ isTTY: false });
   const output = Array.from({ length: 40 }, (_, index) => `diagnostic-${index + 1}`).join("\n");
   const reporter = new Reporter({ mode: "stream", stream: err.stream, env: {} });
+
   reporter.onEvent(GateEvent.started(["lint", "test", "typecheck"].map(summary)));
+
   reporter.onEvent(GateEvent.stepFinished(report("lint", "failed", 1)));
+
   reporter.onEvent(GateEvent.stepSkipped(summary("test")));
+
   reporter.onEvent(GateEvent.stepFinished(report("typecheck", "cancelled", 1)));
+
   reporter.onEvent(
     GateEvent.finished(
       new GateOutcome({
@@ -453,24 +531,29 @@ test("stream mode summarizes skipped checks and bounds long failure output", () 
       }),
     ),
   );
+
   expect(err.text()).toContain("vet: 1 check skipped, 1 check cancelled\n");
   expect(err.text()).toContain("diagnostic-1\n");
   expect(err.text()).toContain("… 28 lines omitted …\n");
   expect(err.text()).toContain("diagnostic-40\n");
   expect(err.text()).not.toContain("diagnostic-20");
+
   reporter.dispose();
 });
 
 test("quiet mode stays silent on success and preserves both output streams on failure", () => {
   const err = memoryStream();
   const out = memoryStream();
+
   const reporter = new Reporter({
     mode: "quiet",
     stream: err.stream,
     stdout: out.stream,
     env: {},
   });
+
   reporter.onEvent(GateEvent.started([summary("test")]));
+
   reporter.onEvent(
     GateEvent.finished(
       new GateOutcome({
@@ -490,21 +573,27 @@ test("quiet mode stays silent on success and preserves both output streams on fa
       }),
     ),
   );
+
   expect(err.text()).toBe('vet: step "test" failed (exit 9)\nstderr detail\n');
   expect(out.text()).toBe("stdout detail\n");
+
   reporter.dispose();
 });
 
 test("an invalid gate plan is rejected", async () => {
   const outcome = await runGate([gateStep("a"), gateStep("a")]);
+
   expect(outcome.reason).toBe("invalid-plan");
   expect(outcome.exitCode).toBe(EXIT_CODES.invalidPlan);
 });
 
 test("an aborted signal stops the gate runner", async () => {
   const controller = new AbortController();
+
   controller.abort();
+
   const outcome = await runGate([gateStep("never")], { signal: controller.signal });
+
   expect(outcome.reason).toBe("aborted");
   expect(outcome.exitCode).toBe(EXIT_CODES.aborted);
 });
@@ -517,6 +606,7 @@ test("a thrown step becomes an unexpected failure", async () => {
       },
     }),
   ]);
+
   expect(outcome.reason).toBe("step-failed");
   expect(outcome.failures[0]?.exitCode).toBe(EXIT_CODES.unexpectedError);
 });
@@ -533,14 +623,17 @@ test("a closed stream captures its text", async () => {
   const text = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode("hello"));
+
       controller.close();
     },
   });
+
   expect(await new StreamCapture(text).wait(null)).toMatchObject({ ok: true, text: "hello" });
 });
 
 test("a pending stream times out with empty text", async () => {
   const pending = new ReadableStream<Uint8Array>({ cancel: () => {} });
+
   expect(await new StreamCapture(pending).wait(5)).toMatchObject({ ok: true, text: "" });
 });
 
@@ -550,6 +643,7 @@ test("a rejected stream cancellation still returns partial output", async () => 
       throw new Error("cancel failed");
     },
   });
+
   expect(await new StreamCapture(pending).wait(5)).toMatchObject({ ok: true, text: "" });
 });
 
@@ -559,7 +653,9 @@ test("a failing reader is reported as an error", async () => {
       throw new Error("read failed");
     },
   });
+
   const result = await new StreamCapture(broken).wait(null);
+
   expect(result.ok).toBe(false);
   expect(String(result.error)).toContain("read failed");
 });
@@ -570,6 +666,7 @@ test("render formats durations, glyphs, aborted summaries, and clamped rows", as
   expect(formatDuration(61_000)).toBe("1m 01s");
   expect(statusGlyph("passed")).toBe("✓");
   expect(statusGlyph("cancelled")).toBe("⊘");
+
   const aborted = new GateOutcome({
     ok: false,
     exitCode: EXIT_CODES.aborted,
@@ -577,24 +674,36 @@ test("render formats durations, glyphs, aborted summaries, and clamped rows", as
     totalDurationMs: 1500,
     steps: [report("a", "passed", 7)],
   });
+
   expect(formatSummaryLine(aborted, 1)).toBe("vet: aborted (1/1 passed, 1.50s)");
 
   const err = memoryStream({ isTTY: true, rows: 12, columns: 30 });
+
   const reporter = new Reporter({
     mode: "tty",
     stream: err.stream,
     env: {},
     tickIntervalMs: 1,
   });
+
   const long = new StepSummary("a-very-long-step-label", "a-very-long-step-label", "prepare");
+
   reporter.onEvent(GateEvent.started([long, summary("b"), summary("c"), summary("d")]));
+
   reporter.onEvent(GateEvent.stepStarted(long));
+
   reporter.onEvent(GateEvent.stepFinished(report("b", "passed", 1500)));
+
   reporter.onEvent(GateEvent.stepFinished(report("c", "failed", 3)));
+
   reporter.onEvent(GateEvent.stepFinished(report("d", "cancelled", 4)));
+
   reporter.onEvent(GateEvent.stepSkipped(summary("b")));
+
   await Bun.sleep(5);
+
   reporter.dispose();
+
   expect(err.text()).toContain("...");
   expect(err.text()).toContain("\x1b[32m");
   expect(err.text()).toContain("\x1b[31m");
@@ -604,8 +713,11 @@ test("render formats durations, glyphs, aborted summaries, and clamped rows", as
 test("stream mode announces prepare steps and reports invalid plans", () => {
   const err = memoryStream({ isTTY: false });
   const reporter = new Reporter({ mode: "stream", stream: err.stream, env: {} });
+
   reporter.onEvent(GateEvent.started([new StepSummary("fmt", "fmt", "prepare")]));
+
   reporter.onEvent(GateEvent.stepStarted(new StepSummary("fmt", "fmt", "prepare")));
+
   reporter.onEvent(
     GateEvent.finished(
       new GateOutcome({
@@ -618,20 +730,24 @@ test("stream mode announces prepare steps and reports invalid plans", () => {
       }),
     ),
   );
+
   expect(err.text()).toContain("▸ fmt...\n");
   expect(err.text()).toContain("vet: invalid plan: bad graph\n");
+
   reporter.dispose();
 });
 
 test("failure output elides long diagnostics and honors complete output", () => {
   const err = memoryStream();
   const out = memoryStream();
+
   const reporter = new Reporter({
     mode: "quiet",
     stream: err.stream,
     stdout: out.stream,
     env: {},
   });
+
   reporter.onEvent(
     GateEvent.finished(
       new GateOutcome({
@@ -646,11 +762,14 @@ test("failure output elides long diagnostics and honors complete output", () => 
       }),
     ),
   );
+
   expect(err.text()).toContain("… 4000 characters omitted …");
+
   reporter.dispose();
 
   const full = memoryStream();
   const many = Array.from({ length: 40 }, (_, index) => `line-${index}`).join("\n");
+
   writeFailures(
     new GateOutcome({
       ok: false,
@@ -664,19 +783,23 @@ test("failure output elides long diagnostics and honors complete output", () => 
     { write: (chunk) => full.text() + chunk },
     new Set(["lint"]),
   );
+
   expect(full.text()).toContain("line-20");
 });
 
 test("the signal guard records interrupts and detaches", () => {
   const controller = new AbortController();
   const guard = attachOsSignals(controller);
+
   process.emit("SIGTERM", "SIGTERM");
+
   expect(controller.signal.aborted).toBe(true);
   expect(guard.terminationCode()).toBe(143);
+
   guard.detach();
 });
 
-function push(target: string[]): (text: string) => void {
+function push(target: string[]) {
   return (text) => {
     target.push(text);
   };

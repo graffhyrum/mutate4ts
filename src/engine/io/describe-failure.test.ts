@@ -6,6 +6,7 @@ import { SpawnError } from "./baseline.ts";
 
 test("a ScanError names the path and the cause", () => {
   const failure = new ScanError({ path: "src/gone.ts", cause: new Error("ENOENT: no such file") });
+
   expect(describeFailure(failure)).toBe("src/gone.ts: ENOENT: no such file");
 });
 
@@ -14,12 +15,14 @@ test("a SpawnError names the command and the cause", () => {
     command: ["bun", "test", "--bail"],
     cause: new Error("spawn failed"),
   });
+
   expect(describeFailure(failure)).toBe("could not run bun test --bail: spawn failed");
 });
 
 test("a RestoreError names the file, the risk and the cause", () => {
   const failure = new RestoreError({ path: "src/a.ts", cause: new Error("EISDIR") });
   const text = describeFailure(failure);
+
   expect(text).toContain("src/a.ts");
   expect(text).toContain("may still contain a mutation");
   expect(text).toContain("version control");
@@ -32,7 +35,9 @@ test("an Error instance gives its message", () => {
 
 test("an Error with an empty message gives its name", () => {
   const failure = new Error("");
+
   failure.name = "BaselineFailedError";
+
   expect(describeFailure(failure)).toBe("BaselineFailedError");
 });
 

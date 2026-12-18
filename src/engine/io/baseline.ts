@@ -9,7 +9,7 @@ export class BaselineResult {
     this.#durationMs = durationMs;
   }
 
-  get durationMs(): number {
+  get durationMs() {
     return this.#durationMs;
   }
 }
@@ -22,16 +22,14 @@ class SpawnError extends Data.TaggedError("SpawnError")<{
   command: readonly string[];
   cause: unknown;
 }> {
-  get message(): string {
+  get message() {
     return `could not run ${this.command.join(" ")}: ${causeMessage(this.cause)}`;
   }
 }
 
-function runBaseline(
-  testCommand: readonly string[],
-  timeoutMs = 120_000,
-): Effect.Effect<BaselineResult, BaselineFailedError | SpawnError> {
+function runBaseline(testCommand: readonly string[], timeoutMs = 120_000) {
   const start = performance.now();
+
   return Effect.try({
     try: () => runTestCommand(testCommand, timeoutMs),
     catch: (cause) => new SpawnError({ command: testCommand, cause }),

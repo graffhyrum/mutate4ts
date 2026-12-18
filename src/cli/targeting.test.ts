@@ -4,26 +4,35 @@ import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveFileSelection } from "./targeting.ts";
-import { parsedCli } from "./options.ts";
+import { parsedCli } from "./options/options.ts";
 
 const baseOpts = parsedCli;
 
 describe("resolveFileSelection", () => {
   let dir: string;
+
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "m4t-target-"));
+
     writeFileSync(join(dir, "package.json"), "{}\n");
+
     mkdirSync(join(dir, "src"), { recursive: true });
+
     writeFileSync(join(dir, "src/a.ts"), "export const x = 1;\n");
+
     writeFileSync(join(dir, "src/a.test.ts"), 'import "./a.ts";\n');
   });
+
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   test("scoped via --files", async () => {
     const cwd = process.cwd();
+
     process.chdir(dir);
+
     try {
       const sel = await resolveFileSelection(baseOpts({ filesFlags: ["src/a.ts"] }));
+
       expect(sel.mode).toBe("scoped");
       expect(sel.targetKeys).toEqual(["src/a.ts"]);
     } finally {
@@ -33,9 +42,12 @@ describe("resolveFileSelection", () => {
 
   test("full scan with no targeting", async () => {
     const cwd = process.cwd();
+
     process.chdir(dir);
+
     try {
       const sel = await resolveFileSelection(baseOpts());
+
       expect(sel.mode).toBe("full");
       expect(sel.legacySourcePresent).toBe(false);
       expect(sel.targetKeys).toContain("src/a.ts");
@@ -46,11 +58,14 @@ describe("resolveFileSelection", () => {
 
   test("legacy source file joins scoped list", async () => {
     const cwd = process.cwd();
+
     process.chdir(dir);
+
     try {
       const sel = await resolveFileSelection(
         baseOpts({ filesFlags: [], legacySourceFile: "src/a.ts" }),
       );
+
       expect(sel.legacySourcePresent).toBe(true);
       expect(sel.targetKeys).toEqual(["src/a.ts"]);
     } finally {
@@ -60,10 +75,14 @@ describe("resolveFileSelection", () => {
 
   test("--files-from a path list lists paths", async () => {
     const cwd = process.cwd();
+
     process.chdir(dir);
+
     writeFileSync(join(dir, "file-list.txt"), "src/a.ts\n");
+
     try {
       const sel = await resolveFileSelection(baseOpts({ filesFrom: "file-list.txt" }));
+
       expect(sel.mode).toBe("scoped");
       expect(sel.targetKeys).toEqual(["src/a.ts"]);
     } finally {
@@ -73,10 +92,14 @@ describe("resolveFileSelection", () => {
 
   test("--files-from file with only blank lines triggers full scan", async () => {
     writeFileSync(join(dir, "blanks.txt"), "\n\n\r\n");
+
     const cwd = process.cwd();
+
     process.chdir(dir);
+
     try {
       const sel = await resolveFileSelection(baseOpts({ filesFrom: "blanks.txt" }));
+
       expect(sel.mode).toBe("full");
     } finally {
       process.chdir(cwd);
@@ -85,14 +108,21 @@ describe("resolveFileSelection", () => {
 
   test("--files-from file and empty file triggers full scan", async () => {
     writeFileSync(join(dir, "list.txt"), "src/a.ts\n");
+
     writeFileSync(join(dir, "empty.txt"), "");
+
     const cwd = process.cwd();
+
     process.chdir(dir);
+
     try {
       const fromFile = await resolveFileSelection(baseOpts({ filesFrom: "list.txt" }));
+
       expect(fromFile.mode).toBe("scoped");
       expect(fromFile.targetKeys).toEqual(["src/a.ts"]);
+
       const empty = await resolveFileSelection(baseOpts({ filesFrom: "empty.txt" }));
+
       expect(empty.mode).toBe("full");
     } finally {
       process.chdir(cwd);

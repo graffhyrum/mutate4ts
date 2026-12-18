@@ -22,15 +22,16 @@ export class GateStep extends StepSummary {
 
   constructor(init: GateStepInit) {
     super(init.id, init.label, init.kind);
+
     this.#after = init.after;
     this.#run = init.run;
   }
 
-  get after(): readonly string[] {
+  get after() {
     return this.#after;
   }
 
-  get run(): StepAction {
+  get run() {
     return this.#run;
   }
 }
@@ -44,19 +45,19 @@ export class PlanValidation {
     this.#error = error;
   }
 
-  static valid(): PlanValidation {
+  static valid() {
     return new PlanValidation(true, undefined);
   }
 
-  static invalid(error: string): PlanValidation {
+  static invalid(error: string) {
     return new PlanValidation(false, error);
   }
 
-  get ok(): boolean {
+  get ok() {
     return this.#ok;
   }
 
-  get error(): string | undefined {
+  get error() {
     return this.#error;
   }
 }
@@ -92,35 +93,35 @@ export class GateOutcome {
     this.#planError = init.planError;
   }
 
-  static passed(steps: readonly StepReport[], totalDurationMs: number): GateOutcome {
+  static passed(steps: readonly StepReport[], totalDurationMs: number) {
     return new GateOutcome({ ok: true, exitCode: 0, totalDurationMs, steps });
   }
 
-  get ok(): boolean {
+  get ok() {
     return this.#ok;
   }
 
-  get exitCode(): number {
+  get exitCode() {
     return this.#exitCode;
   }
 
-  get totalDurationMs(): number {
+  get totalDurationMs() {
     return this.#totalDurationMs;
   }
 
-  get steps(): readonly StepReport[] {
+  get steps() {
     return this.#steps;
   }
 
-  get failures(): readonly FailedStep[] {
+  get failures() {
     return this.#failures;
   }
 
-  get reason(): GateOutcomeReason | undefined {
+  get reason() {
     return this.#reason;
   }
 
-  get planError(): string | undefined {
+  get planError() {
     return this.#planError;
   }
 }
@@ -153,11 +154,11 @@ export class GateEvent {
     this.#outcome = outcome;
   }
 
-  static started(steps: readonly StepSummary[]): GateEvent {
+  static started(steps: readonly StepSummary[]) {
     return new GateEvent("gate:started", steps, undefined, undefined, undefined);
   }
 
-  static stepStarted(step: StepSummary): GateEvent {
+  static stepStarted(step: StepSummary) {
     return new GateEvent(
       "step:started",
       undefined,
@@ -167,11 +168,11 @@ export class GateEvent {
     );
   }
 
-  static stepFinished(report: StepReport): GateEvent {
+  static stepFinished(report: StepReport) {
     return new GateEvent("step:finished", undefined, undefined, report, undefined);
   }
 
-  static stepSkipped(step: StepSummary): GateEvent {
+  static stepSkipped(step: StepSummary) {
     return new GateEvent(
       "step:skipped",
       undefined,
@@ -181,50 +182,54 @@ export class GateEvent {
     );
   }
 
-  static finished(outcome: GateOutcome): GateEvent {
+  static finished(outcome: GateOutcome) {
     return new GateEvent("gate:finished", undefined, undefined, undefined, outcome);
   }
 
-  get type(): GateEventType {
+  get type() {
     return this.#type;
   }
 
-  get steps(): readonly StepSummary[] | undefined {
+  get steps() {
     return this.#steps;
   }
 
-  get id(): string | undefined {
+  get id() {
     return this.#summary?.id;
   }
 
-  get label(): string | undefined {
+  get label() {
     return this.#summary?.label;
   }
 
-  get kind(): StepKind | undefined {
+  get kind() {
     return this.#summary?.kind;
   }
 
-  get report(): StepReport | undefined {
+  get report() {
     return this.#report;
   }
 
-  get outcome(): GateOutcome | undefined {
+  get outcome() {
     return this.#outcome;
   }
 }
 
-export function validateStepGraph(steps: readonly GateStep[]): PlanValidation {
+export function validateStepGraph(steps: readonly GateStep[]) {
   const seenIds = new Set<string>();
   const concurrentIds = new Set<string>();
   const concurrentSteps: GateStep[] = [];
 
   for (const step of steps) {
     if (step.id.length === 0) return PlanValidation.invalid("step id must not be empty");
+
     if (seenIds.has(step.id)) return PlanValidation.invalid(`duplicate step id "${step.id}"`);
+
     seenIds.add(step.id);
+
     if (step.kind === "concurrent") {
       concurrentIds.add(step.id);
+
       concurrentSteps.push(step);
     }
   }
@@ -233,6 +238,7 @@ export function validateStepGraph(steps: readonly GateStep[]): PlanValidation {
     for (const dependency of step.after) {
       if (dependency === step.id)
         return PlanValidation.invalid(`step "${step.id}" cannot depend on itself`);
+
       if (!concurrentIds.has(dependency))
         return PlanValidation.invalid(
           `concurrent step "${step.id}" depends on unknown or non-concurrent step "${dependency}"`,
@@ -245,30 +251,42 @@ export function validateStepGraph(steps: readonly GateStep[]): PlanValidation {
     : PlanValidation.valid();
 }
 
-function hasDependencyCycle(steps: readonly GateStep[]): boolean {
+function hasDependencyCycle(steps: readonly GateStep[]) {
   const inDegree = new Map<string, number>();
   const dependents = new Map<string, string[]>();
+
   for (const step of steps) {
     const dependencies = new Set(step.after);
+
     inDegree.set(step.id, dependencies.size);
+
     for (const dependency of dependencies) {
       const list = dependents.get(dependency) ?? [];
+
       list.push(step.id);
+
       dependents.set(dependency, list);
     }
   }
 
   const queue = [...inDegree].filter(([, degree]) => degree === 0).map(([id]) => id);
   let visited = 0;
+
   for (let head = 0; head < queue.length; head += 1) {
     const current = queue[head];
+
     if (current === undefined) continue;
+
     visited += 1;
+
     for (const dependent of dependents.get(current) ?? []) {
       const nextDegree = (inDegree.get(dependent) ?? 0) - 1;
+
       inDegree.set(dependent, nextDegree);
+
       if (nextDegree === 0) queue.push(dependent);
     }
   }
+
   return visited !== steps.length;
 }

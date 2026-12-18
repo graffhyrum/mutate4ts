@@ -25,37 +25,44 @@ export class MutationResult {
     this.#testOutput = testOutput;
   }
 
-  get site(): MutationSite {
+  get site() {
     return this.#site;
   }
 
-  get outcome(): MutationOutcome {
+  get outcome() {
     return this.#outcome;
   }
 
-  get durationMs(): number {
+  get durationMs() {
     return this.#durationMs;
   }
 
-  get testOutput(): string {
+  get testOutput() {
     return this.#testOutput;
   }
 
-  get noCoverage(): boolean {
+  get noCoverage() {
     return this.#outcome.status === "survived" && this.#outcome.reason === "no-coverage";
   }
 
-  get errorMessage(): string | null {
+  get errorMessage() {
     if (this.#outcome.status !== "error") return null;
+
     return this.#outcome.message;
   }
 
-  toStored(): StoredOutcome | null {
+  toStored() {
     const outcome = this.#outcome;
-    if (outcome.status === "killed") return { status: "killed", exitCode: outcome.exitCode };
+
+    if (outcome.status === "killed")
+      return { status: "killed", exitCode: outcome.exitCode } satisfies StoredOutcome;
+
     if (outcome.status === "timeout" || outcome.status === "error") return null;
-    if (outcome.reason === "no-coverage") return { status: "survived", reason: "no-coverage" };
-    return { status: "survived" };
+
+    if (outcome.reason === "no-coverage")
+      return { status: "survived", reason: "no-coverage" } satisfies StoredOutcome;
+
+    return { status: "survived" } satisfies StoredOutcome;
   }
 }
 
@@ -64,16 +71,18 @@ export function mutationResult(init: {
   readonly outcome: MutationOutcome;
   readonly durationMs: number;
   readonly testOutput: string;
-}): MutationResult {
+}) {
   return new MutationResult(init.site, init.outcome, init.durationMs, init.testOutput);
 }
 
-export function fromStored(site: MutationSite, stored: StoredOutcome): MutationResult {
+export function fromStored(site: MutationSite, stored: StoredOutcome) {
   if (stored.status === "killed")
     return new MutationResult(site, { status: "killed", exitCode: stored.exitCode }, 0, "");
+
   if (stored.status === "survived") {
     const outcome: MutationOutcome =
       stored.reason === "no-coverage" ? uncoveredOutcome() : { status: "survived" };
+
     return new MutationResult(
       site,
       outcome,
@@ -81,11 +90,13 @@ export function fromStored(site: MutationSite, stored: StoredOutcome): MutationR
       stored.reason === "no-coverage" ? "no coverage" : "",
     );
   }
+
   if (stored.status === "timeout")
     return new MutationResult(site, { status: "timeout", timeoutMs: stored.timeoutMs }, 0, "");
+
   return new MutationResult(site, { status: "error", message: stored.message }, 0, "");
 }
 
-export function uncoveredOutcome(): MutationOutcome {
-  return { status: "survived", reason: "no-coverage" };
+export function uncoveredOutcome() {
+  return { status: "survived", reason: "no-coverage" } satisfies MutationOutcome;
 }

@@ -8,13 +8,16 @@ export const EXIT_CODES = {
 
 export type InterruptSignal = "SIGINT" | "SIGTERM";
 
-export function signalExitCode(signal: InterruptSignal): number {
+export function signalExitCode(signal: InterruptSignal) {
   return signal === "SIGINT" ? 130 : 143;
 }
 
 export type StepOutcomeKind = "passed" | "failed" | "cancelled";
+
 export type StepTerminalStatus = StepOutcomeKind | "skipped";
+
 export type StepStatus = "pending" | "running" | StepTerminalStatus;
+
 export type StepKind = "prepare" | "concurrent";
 
 export class StepOutcome {
@@ -38,40 +41,35 @@ export class StepOutcome {
     this.#spawnError = spawnError;
   }
 
-  static passed(): StepOutcome {
+  static passed() {
     return new StepOutcome("passed", 0, "", "", undefined);
   }
 
-  static failed(
-    exitCode: number,
-    stdout: string,
-    stderr: string,
-    spawnError?: string,
-  ): StepOutcome {
+  static failed(exitCode: number, stdout: string, stderr: string, spawnError?: string) {
     return new StepOutcome("failed", exitCode, stdout, stderr, spawnError);
   }
 
-  static cancelled(stdout = "", stderr = ""): StepOutcome {
+  static cancelled(stdout = "", stderr = "") {
     return new StepOutcome("cancelled", 0, stdout, stderr, undefined);
   }
 
-  get kind(): StepOutcomeKind {
+  get kind() {
     return this.#kind;
   }
 
-  get exitCode(): number {
+  get exitCode() {
     return this.#exitCode;
   }
 
-  get stdout(): string {
+  get stdout() {
     return this.#stdout;
   }
 
-  get stderr(): string {
+  get stderr() {
     return this.#stderr;
   }
 
-  get spawnError(): string | undefined {
+  get spawnError() {
     return this.#spawnError;
   }
 }
@@ -85,11 +83,11 @@ export class StepIdentity {
     this.#label = label;
   }
 
-  get id(): string {
+  get id() {
     return this.#id;
   }
 
-  get label(): string {
+  get label() {
     return this.#label;
   }
 }
@@ -99,10 +97,11 @@ export class StepSummary extends StepIdentity {
 
   constructor(id: string, label: string, kind: StepKind) {
     super(id, label);
+
     this.#kind = kind;
   }
 
-  get kind(): StepKind {
+  get kind() {
     return this.#kind;
   }
 }
@@ -113,15 +112,16 @@ export class StepReport extends StepIdentity {
 
   constructor(id: string, label: string, status: StepTerminalStatus, durationMs: number) {
     super(id, label);
+
     this.#status = status;
     this.#durationMs = durationMs;
   }
 
-  get status(): StepTerminalStatus {
+  get status() {
     return this.#status;
   }
 
-  get durationMs(): number {
+  get durationMs() {
     return this.#durationMs;
   }
 }
@@ -134,25 +134,26 @@ export class FailedStep extends StepReport {
 
   constructor(id: string, label: string, durationMs: number, outcome: StepOutcome) {
     super(id, label, "failed", durationMs);
+
     this.#exitCode = outcome.exitCode;
     this.#stdout = outcome.stdout;
     this.#stderr = outcome.stderr;
     this.#spawnError = outcome.spawnError;
   }
 
-  get exitCode(): number {
+  get exitCode() {
     return this.#exitCode;
   }
 
-  get stdout(): string {
+  get stdout() {
     return this.#stdout;
   }
 
-  get stderr(): string {
+  get stderr() {
     return this.#stderr;
   }
 
-  get spawnError(): string | undefined {
+  get spawnError() {
     return this.#spawnError;
   }
 }
@@ -164,10 +165,11 @@ export class StepRowState extends StepSummary {
 
   constructor(summary: StepSummary) {
     super(summary.id, summary.label, summary.kind);
+
     this.#status = "pending";
   }
 
-  get status(): StepStatus {
+  get status() {
     return this.#status;
   }
 
@@ -175,7 +177,7 @@ export class StepRowState extends StepSummary {
     this.#status = value;
   }
 
-  get startedAtNs(): number | undefined {
+  get startedAtNs() {
     return this.#startedAtNs;
   }
 
@@ -183,7 +185,7 @@ export class StepRowState extends StepSummary {
     this.#startedAtNs = value;
   }
 
-  get durationMs(): number | undefined {
+  get durationMs() {
     return this.#durationMs;
   }
 
@@ -192,10 +194,10 @@ export class StepRowState extends StepSummary {
   }
 }
 
-export function toStepReport(result: StepReport | FailedStep): StepReport {
+export function toStepReport(result: StepReport | FailedStep) {
   return new StepReport(result.id, result.label, result.status, result.durationMs);
 }
 
-export function toFailedStep(result: StepReport | FailedStep): FailedStep | undefined {
+export function toFailedStep(result: StepReport | FailedStep) {
   return result instanceof FailedStep ? result : undefined;
 }

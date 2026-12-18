@@ -32,84 +32,107 @@ export class ResultCache {
     this.#entries = entries;
   }
 
-  lookup(key: string): StoredOutcome | null {
+  lookup(key: string) {
     return this.#entries.get(key) ?? null;
   }
 
-  remember(key: string, outcome: StoredOutcome): void {
+  remember(key: string, outcome: StoredOutcome) {
     if (this.#path === null) return;
+
     if (outcome.status === "error" || outcome.status === "timeout") return;
+
     this.#entries.set(key, outcome);
+
     this.#dirty = true;
     this.#version += 1;
   }
 
-  async flush(): Promise<void> {
+  async flush() {
     if (this.#path === null || !this.#dirty) return;
+
     const version = this.#version;
     const path = this.#path;
+
     const body = JSON.stringify({
       version: CACHE_VERSION,
       entries: Object.fromEntries(this.#entries),
     });
+
     await enqueueFlush(async () => {
       await mkdir(dirname(path), { recursive: true });
+
       const tmp = `${path}.${process.pid}.tmp`;
+
       await Bun.write(tmp, body);
+
       await rename(tmp, path);
     });
+
     if (this.#version === version) this.#dirty = false;
   }
 }
 
 let flushChain: Promise<void> = Promise.resolve();
 
-function enqueueFlush(write: () => Promise<void>): Promise<void> {
+function enqueueFlush(write: () => Promise<void>) {
   const run = flushChain.then(write);
+
   flushChain = run.then(
     () => undefined,
     () => undefined,
   );
+
   return run;
 }
 
-export async function loadResultCache(projectRoot: string, mode: CacheMode): Promise<ResultCache> {
+export async function loadResultCache(projectRoot: string, mode: CacheMode) {
   if (mode === "off") return new ResultCache(null, new Map());
+
   const dir = cacheDirectory(projectRoot);
   const shard = join(dir, "results", `${process.pid}.json`);
+
   const entries = mode === "use" ? await readAllEntries(dir) : new Map<string, StoredOutcome>();
+
   return new ResultCache(shard, entries);
 }
 
-async function readAllEntries(dir: string): Promise<Map<string, StoredOutcome>> {
+async function readAllEntries(dir: string) {
   const merged = new Map<string, StoredOutcome>();
   const results = join(dir, "results");
+
   const shards = (await readdir(results).catch(() => [])).filter((file) => file.endsWith(".json"));
+
   const ordered = await Promise.all(
     shards.map(async (name) => ({
       name,
       modified: (await stat(join(results, name)).catch(() => null))?.mtimeMs ?? 0,
     })),
   );
+
   ordered.sort((a, b) => a.modified - b.modified || a.name.localeCompare(b.name));
+
   for (const shard of ordered) {
     for (const [key, value] of await readEntries(join(results, shard.name))) merged.set(key, value);
   }
+
   return merged;
 }
 
-export function cacheDirectory(projectRoot: string): string {
+export function cacheDirectory(projectRoot: string) {
   const root = resolve(projectRoot);
   const leaf = join("mutate4ts", hashContent(root));
   const base = process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache");
+
   for (const candidate of [
     join(base, leaf),
     join(homedir(), ".cache", leaf),
     join(tmpdir(), leaf),
   ]) {
     const absolute = resolve(candidate);
+
     if (absolute !== root && !absolute.startsWith(`${root}${sep}`)) return candidate;
   }
+
   throw new Error("cannot place the cache outside the project root");
 }
 
@@ -123,7 +146,7 @@ export function mutantKey(input: {
   readonly testsHash: string;
   readonly testCommand: string;
   readonly timeoutFactor: number;
-}): string {
+}) {
   return hashContent(
     JSON.stringify({
       version: CACHE_VERSION,
@@ -140,14 +163,18 @@ export function mutantKey(input: {
   );
 }
 
-export function hashContent(text: string): string {
+export function hashContent(text: string) {
   return new Bun.CryptoHasher("sha256").update(text).digest("hex");
 }
 
-async function readEntries(path: string): Promise<Map<string, StoredOutcome>> {
+async function readEntries(path: string) {
   const file = Bun.file(path);
+
   if (!(await file.exists())) return new Map();
+
   const parsed = parseCacheDocument(await file.text());
+
   if (parsed instanceof type.errors) return new Map();
+
   return new Map(Object.entries(parsed.entries));
 }

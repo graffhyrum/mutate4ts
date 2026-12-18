@@ -18,11 +18,11 @@ export class TtyFrame {
     this.#lineCount = lineCount;
   }
 
-  get output(): string {
+  get output() {
     return this.#output;
   }
 
-  get lineCount(): number {
+  get lineCount() {
     return this.#lineCount;
   }
 }
@@ -36,36 +36,37 @@ export function formatTtyFrame(input: {
   readonly useColor: boolean;
   readonly renderedLineCount: number;
   readonly summary?: string;
-}): TtyFrame {
+}) {
   const header =
     input.summary ?? formatLiveHeader(input.rows, nsToMs(input.currentNs - input.gateStartedAtNs));
+
   const lines = [clampText(header, input.maxWidth)];
   const summary = summarizeRows(input.rows, input.summary !== undefined);
+
   for (const row of summary.rows) {
     const glyph = rowGlyph(row.status, input.spinnerIndex);
     const detail = rowDetail(row, input.currentNs);
     const line = clampText(`${glyph} ${row.label}  ${detail}`, input.maxWidth);
+
     lines.push(input.useColor ? `${colorForStatus(row.status)}${line}${ANSI_RESET}` : line);
   }
+
   if (summary.skipped > 0) lines.push(`· ${notRunText(summary.skipped, "skipped")}`);
+
   if (summary.cancelled > 0) lines.push(`⊘ ${notRunText(summary.cancelled, "cancelled")}`);
+
   const moveUp = input.renderedLineCount > 0 ? `\x1b[${input.renderedLineCount}A` : "";
   const clearRemainder = input.renderedLineCount > lines.length ? "\x1b[J" : "";
+
   return new TtyFrame(
     `${moveUp}${lines.map((line) => `\x1b[2K${line}\n`).join("")}${clearRemainder}`,
     lines.length,
   );
 }
 
-export function summarizeRows(
-  rows: readonly StepRowState[],
-  final: boolean,
-): {
-  readonly rows: readonly StepRowState[];
-  readonly skipped: number;
-  readonly cancelled: number;
-} {
+export function summarizeRows(rows: readonly StepRowState[], final: boolean) {
   if (!final) return { rows, skipped: 0, cancelled: 0 };
+
   return {
     rows: rows.filter((row) => row.status !== "skipped" && row.status !== "cancelled"),
     skipped: rows.filter((row) => row.status === "skipped").length,
@@ -73,42 +74,51 @@ export function summarizeRows(
   };
 }
 
-export function notRunText(count: number, status: "cancelled" | "skipped"): string {
+export function notRunText(count: number, status: "cancelled" | "skipped") {
   return `${count} check${count === 1 ? "" : "s"} ${status}`;
 }
 
-export function formatSummaryLine(outcome: GateOutcome, stepCount: number): string {
+export function formatSummaryLine(outcome: GateOutcome, stepCount: number) {
   const passedCount = outcome.steps.filter((step) => step.status === "passed").length;
   const totalCount = outcome.steps.length > 0 ? outcome.steps.length : stepCount;
   const duration = formatDuration(outcome.totalDurationMs);
+
   if (outcome.ok) return `vet: ${passedCount}/${totalCount} checks passed (${duration})`;
+
   if (outcome.reason === "aborted")
     return `vet: aborted (${passedCount}/${totalCount} passed, ${duration})`;
+
   return `vet: ${outcome.failures.length} failed, ${passedCount}/${totalCount} passed (${duration})`;
 }
 
-function formatLiveHeader(rows: readonly StepRowState[], elapsedMs: number): string {
+function formatLiveHeader(rows: readonly StepRowState[], elapsedMs: number) {
   const doneCount = rows.filter(
     (row) => row.status !== "pending" && row.status !== "running",
   ).length;
+
   return `vet: ${doneCount}/${rows.length} checks (${formatDuration(elapsedMs)})`;
 }
 
-function rowGlyph(status: StepStatus, spinnerIndex: number): string {
+function rowGlyph(status: StepStatus, spinnerIndex: number) {
   if (status === "running") return SPINNER_FRAMES[spinnerIndex] ?? "▸";
+
   if (status === "pending") return "·";
+
   return statusGlyph(status);
 }
 
-function rowDetail(row: StepRowState, currentNs: number): string {
+function rowDetail(row: StepRowState, currentNs: number) {
   if (row.status === "pending") return "pending";
+
   if (row.status === "skipped") return "skipped";
+
   if (row.status === "running")
     return formatDuration(nsToMs(currentNs - (row.startedAtNs ?? currentNs)));
+
   return formatDuration(row.durationMs ?? 0);
 }
 
-export function statusGlyph(status: StepTerminalStatus): string {
+export function statusGlyph(status: StepTerminalStatus) {
   switch (status) {
     case "passed":
       return "✓";
@@ -121,20 +131,24 @@ export function statusGlyph(status: StepTerminalStatus): string {
   }
 }
 
-export function formatDuration(ms: number): string {
+export function formatDuration(ms: number) {
   const clamped = Number.isFinite(ms) && ms > 0 ? ms : 0;
   const roundedMs = Math.round(clamped);
+
   if (roundedMs < 1000) return `${roundedMs}ms`;
+
   if (clamped < 60_000) return `${(clamped / 1000).toFixed(2)}s`;
+
   const totalSeconds = Math.floor(clamped / 1000);
+
   return `${Math.floor(totalSeconds / 60)}m ${String(totalSeconds % 60).padStart(2, "0")}s`;
 }
 
-export function nsToMs(ns: number): number {
+export function nsToMs(ns: number) {
   return ns <= 0 ? 0 : ns / 1_000_000;
 }
 
-function colorForStatus(status: StepStatus): string {
+function colorForStatus(status: StepStatus) {
   switch (status) {
     case "passed":
       return ANSI_GREEN;
@@ -150,7 +164,8 @@ function colorForStatus(status: StepStatus): string {
   }
 }
 
-function clampText(text: string, maxWidth: number): string {
+function clampText(text: string, maxWidth: number) {
   if (text.length <= maxWidth) return text;
+
   return maxWidth <= 3 ? text.slice(0, maxWidth) : `${text.slice(0, maxWidth - 3)}...`;
 }

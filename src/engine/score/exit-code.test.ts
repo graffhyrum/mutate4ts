@@ -12,11 +12,15 @@ import { mutationSite } from "../../mutations/types.ts";
 
 async function runRealMutation(testCommand: readonly string[], timeoutMs: number) {
   const dir = mkdtempSync(join(tmpdir(), "exit-code-"));
+
   try {
     const filePath = join(dir, "fixture.ts");
     const originalSource = "export const flag = true;\n";
+
     await Bun.write(filePath, originalSource);
+
     const start = originalSource.indexOf("true");
+
     const site = mutationSite({
       filePath,
       span: mutationSpan(start, start + 4),
@@ -27,6 +31,7 @@ async function runRealMutation(testCommand: readonly string[], timeoutMs: number
       line: 1,
       column: 1,
     });
+
     return await Effect.runPromise(
       executeMutations({
         sites: [site],
@@ -70,12 +75,14 @@ const errored = resultWith({ status: "error", message: "boom" });
 describe("exitCodeFor through executeMutations", () => {
   test("a test command that outlives timeoutMs is a timeout and exits 0", async () => {
     const results = await runRealMutation(["bun", "-e", "await Bun.sleep(3000)"], 300);
+
     expect(results.map((r) => r.outcome.status)).toEqual(["timeout"]);
     expect(exitCodeFor(results)).toBe(0);
   });
 
   test("a command that cannot be spawned is an error and exits 3", async () => {
     const results = await runRealMutation(["mutate4ts-no-such-binary"], 1000);
+
     expect(results.map((r) => r.outcome.status)).toEqual(["error"]);
     expect(exitCodeFor(results)).toBe(3);
   });
@@ -91,6 +98,7 @@ describe("fatalOutcome", () => {
 
   test("a failed source restore exits 4 and names the path", () => {
     const outcome = fatalOutcome(Cause.die(restoreError));
+
     expect(fatalExitCode(outcome)).toBe(4);
     expect(fatalMessage(outcome)).toContain("a.ts may still contain a mutation");
   });
@@ -121,6 +129,7 @@ describe("fatalOutcome", () => {
 
   test("a typed failure exits 2 with its description", () => {
     const outcome = fatalOutcome(Cause.fail(new FileError({ path: "b.ts", cause: "x" })));
+
     expect(fatalExitCode(outcome)).toBe(2);
     expect(fatalMessage(outcome)).toStartWith("Error: b.ts");
   });
@@ -136,6 +145,7 @@ describe("fatalOutcome", () => {
 describe("exitCodeFor", () => {
   test("maps killed 0, survived 1, timeout 0, error 3 (ADR 0001)", () => {
     const codes = [killed, survived, timeout, errored].map((r) => exitCodeFor([r]));
+
     expect(codes).toEqual([0, 1, 0, 3]);
   });
 

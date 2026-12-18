@@ -15,37 +15,47 @@ const SHELL_TOKENS = [
   "python",
   "python3",
 ];
+
 const SHELL_OPERATORS = ["&&", "||", "|", ";", ">", "<", "$(", "`"];
 
-function scriptViolations(scripts: Record<string, string>): string[] {
+function scriptViolations(scripts: Record<string, string>) {
   const violations: string[] = [];
+
   for (const [name, command] of Object.entries(scripts)) {
     const text = unquoted(command);
     let atCommand = true;
+
     for (const word of text.split(/\s+/)) {
       if (SHELL_OPERATORS.includes(word)) {
         atCommand = true;
+
         continue;
       }
+
       if (atCommand && SHELL_TOKENS.includes(word))
         violations.push(`${name}: calls ${word} (${command})`);
+
       atCommand = false;
     }
+
     for (const operator of SHELL_OPERATORS) {
       if (text.includes(operator)) violations.push(`${name}: uses shell ${operator} (${command})`);
     }
   }
+
   return violations;
 }
 
-function unquoted(command: string): string {
+function unquoted(command: string) {
   return command.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, " ");
 }
 
 describe("repository configuration", () => {
   test("the coverage threshold stays at 0.95 with no ignore pattern", async () => {
     const bunfig = await Bun.file(join(projectRoot, "bunfig.toml")).text();
+
     const parsed = Bun.TOML.parse(bunfig) as { test?: { coverageThreshold?: number } };
+
     expect(parsed.test?.coverageThreshold ?? 0).toBeGreaterThanOrEqual(0.95);
     expect(bunfig).not.toMatch(/coverageIgnore|coverageExclude/);
   });
@@ -54,6 +64,7 @@ describe("repository configuration", () => {
     const pkg = (await Bun.file(join(projectRoot, "package.json")).json()) as {
       scripts: Record<string, string>;
     };
+
     expect(scriptViolations(pkg.scripts)).toEqual([]);
   });
 
@@ -63,6 +74,7 @@ describe("repository configuration", () => {
       "bad: calls xargs (grep foo src | xargs bun test)",
       "bad: uses shell | (grep foo src | xargs bun test)",
     ]);
+
     expect(
       scriptViolations({
         good: "bun test src/cli",

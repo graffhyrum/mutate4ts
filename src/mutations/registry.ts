@@ -15,9 +15,11 @@ const allMutators: readonly MutatorDef<ts.Node>[] = [
   ...nullReturnMutators,
 ];
 
-function findAllMutations(sourceFile: ts.SourceFile, filePath: string): readonly MutationSite[] {
+function findAllMutations(sourceFile: ts.SourceFile, filePath: string) {
   const sites: MutationSite[] = [];
+
   walkAst(sourceFile, (node) => collectMutations(node, sourceFile, filePath, sites));
+
   return sites;
 }
 
@@ -26,7 +28,7 @@ function collectMutations(
   sourceFile: ts.SourceFile,
   filePath: string,
   sites: MutationSite[],
-): void {
+) {
   for (const def of allMutators) {
     if (def.isTarget(node)) sites.push(...def.mutate(node, sourceFile, filePath));
   }

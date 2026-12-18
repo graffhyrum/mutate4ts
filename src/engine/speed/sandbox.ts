@@ -15,82 +15,103 @@ export class ProjectSandbox {
     this.#projectRoot = projectRoot;
   }
 
-  get root(): string {
+  get root() {
     return this.#root;
   }
 
-  mappedPath(filePath: string): string {
+  mappedPath(filePath: string) {
     return mapIntoSandbox(this.#root, this.#projectRoot, filePath);
   }
 
-  duplicate(): Promise<ProjectSandbox> {
+  duplicate() {
     return copySandbox(this.#root, this.#projectRoot);
   }
 
-  async remove(): Promise<void> {
+  async remove() {
     await rm(this.#owned, { recursive: true, force: true });
   }
 }
 
-export async function createSandbox(projectRoot: string): Promise<ProjectSandbox> {
+export async function createSandbox(projectRoot: string) {
   return copySandbox(projectRoot, projectRoot);
 }
 
-async function copySandbox(sourceRoot: string, projectRoot: string): Promise<ProjectSandbox> {
+async function copySandbox(sourceRoot: string, projectRoot: string) {
   const owned = await mkdtemp(join(tmpdir(), "mutate4ts-sandbox-"));
+
   const root = join(owned, "work");
+
   await cp(sourceRoot, root, {
     recursive: true,
     verbatimSymlinks: true,
     filter: (source) => keepSource(sourceRoot, source),
   });
+
   await linkNodeModules(sourceRoot, root);
+
   await relaxCoverageThreshold(root);
+
   return new ProjectSandbox(root, owned, projectRoot);
 }
 
-function keepSource(root: string, source: string): boolean {
+function keepSource(root: string, source: string) {
   const rel = relative(root, source);
+
   if (rel === "") return true;
+
   const parts = rel.split(sep);
+
   if (parts.some((part) => SKIP_DIRS.has(part))) return false;
+
   return parts[0] !== "coverage";
 }
 
-async function linkNodeModules(sourceRoot: string, destRoot: string): Promise<void> {
+async function linkNodeModules(sourceRoot: string, destRoot: string) {
   const link = join(sourceRoot, "node_modules");
+
   const info = await lstat(link).catch(() => null);
+
   if (info === null) return;
+
   const target = info.isSymbolicLink() ? await readlink(link) : link;
+
   await symlink(target, join(destRoot, "node_modules"), "dir");
 }
 
-function mapIntoSandbox(sandboxRoot: string, projectRoot: string, filePath: string): string {
+function mapIntoSandbox(sandboxRoot: string, projectRoot: string, filePath: string) {
   const abs = isAbsolute(filePath) ? filePath : join(projectRoot, filePath);
   const rel = relative(projectRoot, abs);
   const dest = isInsideProject(rel) ? join(sandboxRoot, rel) : outsidePath(sandboxRoot, abs);
   const back = relative(sandboxRoot, dest);
+
   if (back.startsWith("..") || isAbsolute(back)) {
     throw new Error(`sandbox path escaped: ${filePath}`);
   }
+
   return dest;
 }
 
-function isInsideProject(rel: string): boolean {
+function isInsideProject(rel: string) {
   if (rel === "" || isAbsolute(rel)) return false;
+
   return rel.split(sep)[0] !== "..";
 }
 
-async function relaxCoverageThreshold(root: string): Promise<void> {
+async function relaxCoverageThreshold(root: string) {
   const path = join(root, "bunfig.toml");
   const file = Bun.file(path);
+
   if (!(await file.exists())) return;
+
   const text = await file.text();
+
   const next = text.replace(/coverageThreshold\s*=\s*[^\n]+/g, "coverageThreshold = 0");
+
   if (next !== text) await Bun.write(path, next);
 }
 
-function outsidePath(sandboxRoot: string, abs: string): string {
+function outsidePath(sandboxRoot: string, abs: string) {
   const stripped = abs.replace(/^[A-Za-z]:/, "").replace(/^[/\\]+/, "");
+
   return join(sandboxRoot, ".outside", stripped);
 }

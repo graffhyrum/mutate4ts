@@ -29,6 +29,7 @@ test("a timeout counts as killed in the Mutation Score", () => {
     resultWith({ status: "survived" }),
     resultWith({ status: "survived" }),
   ]);
+
   expect(report).toContain("Mutation Score: 50.0%");
   expect(report).toContain("1 killed, 2 survived, 1 timed out, 0 errors");
   expect(report).toContain("KILLED    a.ts:1 d");
@@ -36,6 +37,7 @@ test("a timeout counts as killed in the Mutation Score", () => {
 
 test("one killed mutant scores 100 percent at its source location", () => {
   const report = formatReport([resultWith({ status: "killed", exitCode: 1 })]);
+
   expect(report).toContain("Mutation Score: 100.0%");
   expect(report).toContain("1 total mutations");
   expect(report).toContain("a.ts:1");
@@ -43,6 +45,7 @@ test("one killed mutant scores 100 percent at its source location", () => {
 
 test("an errored mutant's message appears in the report", () => {
   const report = formatReport([resultWith({ status: "error", message: "spawn exploded" })]);
+
   expect(report).toContain("spawn exploded");
   expect(report).toContain("0 killed, 0 survived, 0 timed out, 1 errors");
 });
@@ -53,6 +56,7 @@ test("a repeated error message is printed once with its count", () => {
     resultWith({ status: "error", message: "same failure" }),
     resultWith({ status: "error", message: "other failure" }),
   ]);
+
   expect(report.split("same failure")).toHaveLength(2);
   expect(report).toContain("same failure (2x)");
   expect(report).toContain("other failure (1x)");

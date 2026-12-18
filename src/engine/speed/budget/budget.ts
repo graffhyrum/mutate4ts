@@ -16,23 +16,25 @@ export class MemorySnapshot {
     this.#cpus = cpus;
   }
 
-  availableKb(): number {
+  availableKb() {
     return this.#availableKb;
   }
 
-  totalKb(): number {
+  totalKb() {
     return this.#totalKb;
   }
 
-  cpus(): number {
+  cpus() {
     return this.#cpus;
   }
 }
 
-export async function readMemorySnapshot(): Promise<MemorySnapshot> {
+export async function readMemorySnapshot() {
   const text = await readProc("/proc/meminfo");
+
   const match = /^MemAvailable:\s+(\d+) kB/m.exec(text);
   const totalMatch = /^MemTotal:\s+(\d+) kB/m.exec(text);
+
   return new MemorySnapshot(
     match?.[1] === undefined ? Math.floor(freemem() / 1024) : Number(match[1]),
     totalMatch?.[1] === undefined ? Math.floor(totalmem() / 1024) : Number(totalMatch[1]),
@@ -40,9 +42,11 @@ export async function readMemorySnapshot(): Promise<MemorySnapshot> {
   );
 }
 
-export async function processRssKb(pid: number): Promise<number> {
+export async function processRssKb(pid: number) {
   const text = await readProc(`/proc/${pid}/statm`);
+
   const pages = Number(text.split(" ")[1]);
+
   return Number.isFinite(pages) && pages > 0 ? pages * 4 : 0;
 }
 
@@ -51,23 +55,22 @@ export function admitWorkers(input: {
   readonly snapshot: MemorySnapshot;
   readonly perWorkerKb: number;
   readonly reserveKb?: number;
-}): number {
+}) {
   const reserveKb = input.reserveKb ?? RESERVE_KB;
   const byMemory = slotCapacity(input.snapshot, input.perWorkerKb, reserveKb);
+
   return Math.max(1, Math.min(input.requested, input.snapshot.cpus(), byMemory));
 }
 
-export function splitWorkers(admitted: number, fileCount: number): readonly [number, number] {
+export function splitWorkers(admitted: number, fileCount: number) {
   const filesAtOnce = Math.max(1, Math.min(admitted, fileCount));
+
   return [filesAtOnce, Math.max(1, Math.floor(admitted / filesAtOnce))];
 }
 
-export function slotCapacity(
-  snapshot: MemorySnapshot,
-  perWorkerKb: number,
-  reserveKb: number,
-): number {
+export function slotCapacity(snapshot: MemorySnapshot, perWorkerKb: number, reserveKb: number) {
   const usableKb = Math.max(0, snapshot.availableKb() - reserveKb);
+
   return Math.max(1, Math.floor(usableKb / Math.max(1, perWorkerKb)));
 }
 
@@ -93,15 +96,15 @@ export class MemoryGate {
     this.#snapshot = opts.snapshot ?? readMemorySnapshot;
   }
 
-  perWorkerKb(): number {
+  perWorkerKb() {
     return this.#perWorkerKb;
   }
 
-  observe(peakRssKb: number): void {
+  observe(peakRssKb: number) {
     if (peakRssKb > 0) this.#perWorkerKb = Math.max(this.#perWorkerKb, Math.ceil(peakRssKb * 1.25));
   }
 
-  async admit(requested: number): Promise<number> {
+  async admit(requested: number) {
     return admitWorkers({
       requested,
       snapshot: await this.#snapshot(),
@@ -110,39 +113,49 @@ export class MemoryGate {
     });
   }
 
-  acquire(signal?: AbortSignal): Promise<void> {
+  acquire(signal?: AbortSignal) {
     if (signal?.aborted) return Promise.reject(new Error("memory budget: cancelled"));
+
     const run = this.#chain.then(() => this.waitForSlot(signal));
+
     this.#chain = run.then(
       () => undefined,
       () => undefined,
     );
+
     return run;
   }
 
-  release(): void {
+  release() {
     this.#active = Math.max(0, this.#active - 1);
   }
 
-  private async waitForSlot(signal?: AbortSignal): Promise<void> {
+  private async waitForSlot(signal?: AbortSignal) {
     const started = Date.now();
+
     for (;;) {
       if (signal?.aborted) throw new Error("memory budget: cancelled");
+
       const snapshot = await this.#snapshot();
+
       const capacity = slotCapacity(snapshot, this.#perWorkerKb, this.#reserveKb);
+
       if (this.#active < capacity) {
         this.#active += 1;
+
         return;
       }
+
       if (Date.now() - started >= this.#maxWaitMs) {
         throw new Error("memory budget: no capacity for another test process");
       }
+
       await Bun.sleep(POLL_MS);
     }
   }
 }
 
-async function readProc(path: string): Promise<string> {
+async function readProc(path: string) {
   try {
     return await Bun.file(path).text();
   } catch {

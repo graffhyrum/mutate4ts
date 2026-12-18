@@ -26,7 +26,7 @@ const BUNFIG = ["[test]", "coverageThreshold = 0.95", "coverageSkipTestFiles = t
 
 const HELP = `Usage: bun bench/project.fixture.ts --root <dir> [--tests <n>] [--sources <n>]`;
 
-async function main(): Promise<void> {
+async function main() {
   const parsed = parseArgs({
     args: process.argv.slice(2),
     options: {
@@ -37,68 +37,91 @@ async function main(): Promise<void> {
     },
     strict: true,
   });
+
   if (parsed.values.help === true) {
     console.log(HELP);
+
     return;
   }
+
   const root = parsed.values.root;
+
   if (root === undefined) {
     console.error(HELP);
+
     process.exit(2);
   }
+
   const count = parsed.values.tests === undefined ? 12 : Number(parsed.values.tests);
+
   if (!Number.isInteger(count) || count < 1) {
     console.error("--tests must be a positive integer");
+
     process.exit(2);
   }
+
   const sources = parsed.values.sources === undefined ? 1 : Number(parsed.values.sources);
+
   if (!Number.isInteger(sources) || sources < 1) {
     console.error("--sources must be a positive integer");
+
     process.exit(2);
   }
+
   const files = await makeFixture(root, count, sources);
+
   console.log(`${root}: ${files.length} test files, ${sources} source files`);
 }
 
 export const OWNER_FILE = ".mutate4ts-fixture";
 
-export async function makeFixture(
-  root: string,
-  testCount: number,
-  sourceCount = 1,
-): Promise<string[]> {
+export async function makeFixture(root: string, testCount: number, sourceCount = 1) {
   await assertOwned(root);
+
   await rm(root, { recursive: true, force: true });
+
   await mkdir(join(root, "src"), { recursive: true });
+
   await mkdir(join(root, "tests"), { recursive: true });
+
   await Bun.write(join(root, OWNER_FILE), "mutate4ts benchmark fixture\n");
+
   await Bun.write(join(root, "bunfig.toml"), BUNFIG);
+
   await Promise.all(sourceKeys(sourceCount).map((key) => Bun.write(join(root, key), LIB)));
+
   const files: string[] = [];
+
   await Promise.all(
     Array.from({ length: testCount }, async (_, index) => {
       const name = `tests/t${String(index).padStart(2, "0")}.test.ts`;
+
       files.push(name);
+
       await Bun.write(join(root, name), testFile(index, sourceCount));
     }),
   );
+
   return files.sort();
 }
 
-async function assertOwned(root: string): Promise<void> {
+async function assertOwned(root: string) {
   const entries: string[] = await readdir(root).catch(() => []);
+
   if (entries.length === 0 || entries.includes(OWNER_FILE)) return;
+
   throw new Error(`refusing to replace ${root}: not a mutate4ts benchmark fixture`);
 }
 
-export function sourceKeys(sourceCount: number): string[] {
+export function sourceKeys(sourceCount: number) {
   return Array.from({ length: sourceCount }, (_, index) => `src/${sourceName(index)}`);
 }
 
-export function testFile(index: number, sourceCount = 1): string {
+export function testFile(index: number, sourceCount = 1) {
   const a = index + 1;
   const b = index + 2;
   const source = sourceName(index % sourceCount).replace(/\.ts$/, "");
+
   return [
     'import { test, expect } from "bun:test";',
     `import { add, pick, scale } from "../src/${source}";`,
@@ -110,7 +133,7 @@ export function testFile(index: number, sourceCount = 1): string {
   ].join("\n");
 }
 
-export function sourceName(index: number): string {
+export function sourceName(index: number) {
   return index === 0 ? "lib.ts" : `lib${index}.ts`;
 }
 

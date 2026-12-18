@@ -1,11 +1,15 @@
 import { promises as fs } from "node:fs";
 
 const files: string[] = [];
+
 for await (const file of fs.glob("src/**/*.ts")) {
   const key = file.replaceAll("\\", "/");
+
   if (key.endsWith(".d.ts") || key.endsWith(".test.ts")) continue;
+
   files.push(key);
 }
+
 files.sort();
 
 const proc = Bun.spawn(
@@ -18,4 +22,5 @@ const proc = Bun.spawn(
   ],
   { stdout: "inherit", stderr: "inherit", stdin: "inherit" },
 );
+
 process.exit(await proc.exited);

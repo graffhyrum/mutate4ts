@@ -5,14 +5,20 @@ import { pathExists } from "./read-inputs.ts";
 
 const DISCOVERY_GLOB = "**/*.{ts,tsx,mts,cts}";
 
-export async function discoverFullScanKeys(): Promise<string[]> {
+export async function discoverFullScanKeys() {
   const keys: string[] = [];
+
   for await (const file of fs.glob(DISCOVERY_GLOB)) {
     const key = file.replaceAll("\\", "/");
+
     if (isExcludedFromDiscovery(key)) continue;
+
     if (!hasFullScanExtension(key)) continue;
+
     if (!(await pathExists(key))) continue;
+
     keys.push(key);
   }
+
   return keys.sort(comparePath);
 }

@@ -31,6 +31,7 @@ function result(status: MutationOutcome["status"]) {
         : status === "timeout"
           ? { status: "timeout", timeoutMs: 1 }
           : { status: "killed", exitCode: 1 };
+
   return mutationResult({ site, outcome, durationMs: 1, testOutput: "" });
 }
 
@@ -88,7 +89,9 @@ describe("hasMutationError", () => {
 describe("mergeResults", () => {
   test("a second merge adds to the stored count", () => {
     const counts = new Map([["a.ts", 1]]);
+
     mergeResults(counts, "a.ts", [survived]);
+
     expect([...counts]).toEqual([["a.ts", 2]]);
   });
 });
@@ -96,7 +99,9 @@ describe("mergeResults", () => {
 describe("recordFileResults", () => {
   test("records the results under their file", () => {
     const agg = createAggregatedRun();
+
     recordFileResults(agg, "a.ts", [survived]);
+
     expect([...agg.violationsByFile]).toEqual([["a.ts", 1]]);
     expect([...agg.perFileResults]).toEqual([["a.ts", [survived]]]);
     expect(agg.allResults).toEqual([survived]);

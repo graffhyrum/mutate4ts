@@ -7,7 +7,7 @@ import {
   splitWorkers,
 } from "./budget.ts";
 
-function snapshot(availableKb: number, cpus = 8): MemorySnapshot {
+function snapshot(availableKb: number, cpus = 8) {
   return new MemorySnapshot(availableKb, availableKb * 2, cpus);
 }
 
@@ -46,6 +46,7 @@ describe("admitWorkers", () => {
       snapshot: new MemorySnapshot(4 * 1024 * 1024, 8 * 1024 * 1024, 32),
       reserveKb: 2 * 1024 * 1024,
     };
+
     expect(admitWorkers({ ...input, perWorkerKb: 64 * 1024 })).toBe(32);
     expect(admitWorkers({ ...input, perWorkerKb: 1024 * 1024 })).toBe(2);
   });
@@ -72,6 +73,7 @@ describe("MemoryGate", () => {
       perWorkerKb: 1024,
       snapshot: async () => new MemorySnapshot(100_000_000, 200_000_000, 8),
     });
+
     expect(await gate.admit(3)).toBe(3);
   });
 
@@ -82,8 +84,11 @@ describe("MemoryGate", () => {
       maxWaitMs: 1,
       snapshot: async () => new MemorySnapshot(1024, 2 * 1024 * 1024, 8),
     });
+
     expect(await gate.admit(3)).toBe(1);
+
     await expect(gate.acquire()).resolves.toBeUndefined();
+
     await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
   });
 
@@ -94,30 +99,43 @@ describe("MemoryGate", () => {
       maxWaitMs: 1,
       snapshot: async () => new MemorySnapshot(1024, 2048, 8),
     });
+
     await expect(gate.acquire()).resolves.toBeUndefined();
+
     await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
   });
 
   test("a measured process raises the per-worker estimate", () => {
     const gate = new MemoryGate({ perWorkerKb: 1024 });
+
     gate.observe(4096);
+
     expect(gate.perWorkerKb()).toBe(5120);
   });
 
   test("smaller observations never lower the estimate", () => {
     const gate = new MemoryGate({ perWorkerKb: 8192 });
+
     gate.observe(1024);
+
     expect(gate.perWorkerKb()).toBe(8192);
   });
 
   test("acquire and release keep a slot budget", async () => {
     const gate = new MemoryGate({ perWorkerKb: 1024, reserveKb: 0 });
+
     await gate.acquire();
+
     await gate.acquire();
+
     gate.release();
+
     gate.release();
+
     expect(await gate.admit(1)).toBe(1);
+
     await gate.acquire();
+
     gate.release();
   });
 
@@ -128,10 +146,14 @@ describe("MemoryGate", () => {
       maxWaitMs: 1000,
       snapshot: async () => new MemorySnapshot(1024, 2048, 8),
     });
+
     await gate.acquire();
+
     const controller = new AbortController();
     const waiting = gate.acquire(controller.signal);
+
     controller.abort();
+
     await expect(waiting).rejects.toThrow("memory budget: cancelled");
   });
 
@@ -141,8 +163,11 @@ describe("MemoryGate", () => {
       reserveKb: Number.MAX_SAFE_INTEGER,
       maxWaitMs: 1,
     });
+
     await expect(gate.acquire()).resolves.toBeUndefined();
+
     await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
+
     await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
   });
 });
@@ -150,6 +175,7 @@ describe("MemoryGate", () => {
 describe("readMemorySnapshot", () => {
   test("reads real machine memory and cpu counts", async () => {
     const value = await readMemorySnapshot();
+
     expect(value.availableKb()).toBeGreaterThan(0);
     expect(value.totalKb()).toBeGreaterThanOrEqual(value.availableKb());
     expect(value.cpus()).toBeGreaterThan(0);

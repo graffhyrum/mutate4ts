@@ -51,20 +51,21 @@ export class Reporter {
     this.#state = createState(options);
   }
 
-  onEvent(event: GateEvent): void {
+  onEvent(event: GateEvent) {
     if (!this.#state.disposed) handleEvent(this.#state, event);
   }
 
-  dispose(): void {
+  dispose() {
     disposeReporter(this.#state);
   }
 }
 
-function createState(options: ReporterOptions): ReporterState {
+function createState(options: ReporterOptions) {
   const stream = options.stream ?? process.stderr;
   const stdout = options.stdout ?? process.stdout;
   const env = options.env ?? process.env;
   const nowNs = options.nowNs ?? defaultNowNs;
+
   return {
     options,
     stream,
@@ -84,71 +85,87 @@ function createState(options: ReporterOptions): ReporterState {
   };
 }
 
-function handleEvent(state: ReporterState, event: GateEvent): void {
+function handleEvent(state: ReporterState, event: GateEvent) {
   switch (event.type) {
     case "gate:started":
       startGate(state, event.steps ?? []);
+
       return;
     case "step:started":
       handleStepStarted(state, event);
+
       return;
     case "step:finished":
       handleStepFinished(state, event);
+
       return;
     case "step:skipped":
       handleStepSkipped(state, event);
+
       return;
     case "gate:finished":
       finishGate(state, event.outcome);
+
       return;
     default:
       return event.type satisfies never;
   }
 }
 
-function startGate(state: ReporterState, steps: readonly StepSummary[]): void {
+function startGate(state: ReporterState, steps: readonly StepSummary[]) {
   state.mode = resolveDisplayMode({
     requested: state.options.mode,
     stream: state.stream,
     env: state.env,
     stepCount: steps.length,
   });
+
   state.gateStartedAtNs = state.nowNs();
   state.rows = steps.map((step) => new StepRowState(step));
   state.rowsById = new Map(state.rows.map((row) => [row.id, row]));
+
   if (state.mode === "tty") startTty(state);
   else if (state.mode === "stream") state.stream.write(`vet: running ${steps.length} checks\n`);
 }
 
-function startTty(state: ReporterState): void {
+function startTty(state: ReporterState) {
   state.stream.write(CURSOR_HIDE);
+
   state.cursorHidden = true;
+
   renderTty(state);
+
   state.ticker = setInterval(() => {
     state.spinnerIndex = (state.spinnerIndex + 1) % 10;
+
     renderTty(state);
   }, state.options.tickIntervalMs ?? 100);
 }
 
-function handleStepStarted(state: ReporterState, event: GateEvent): void {
+function handleStepStarted(state: ReporterState, event: GateEvent) {
   const row = event.id === undefined ? undefined : state.rowsById.get(event.id);
+
   if (row !== undefined) {
     row.status = "running";
     row.startedAtNs = state.nowNs();
   }
+
   if (state.mode === "tty") renderTty(state);
   else if (state.mode === "stream" && event.kind === "prepare")
     state.stream.write(`▸ ${event.label ?? ""}...\n`);
 }
 
-function handleStepFinished(state: ReporterState, event: GateEvent): void {
+function handleStepFinished(state: ReporterState, event: GateEvent) {
   const report = event.report;
   const row = report === undefined ? undefined : state.rowsById.get(report.id);
+
   if (row !== undefined && report !== undefined) {
     row.status = report.status;
     row.durationMs = report.durationMs;
   }
+
   if (report === undefined || report.status === "cancelled") return;
+
   if (state.mode === "tty") renderTty(state);
   else if (state.mode === "stream")
     state.stream.write(
@@ -156,38 +173,50 @@ function handleStepFinished(state: ReporterState, event: GateEvent): void {
     );
 }
 
-function handleStepSkipped(state: ReporterState, event: GateEvent): void {
+function handleStepSkipped(state: ReporterState, event: GateEvent) {
   const row = event.id === undefined ? undefined : state.rowsById.get(event.id);
+
   if (row !== undefined) {
     row.status = "skipped";
     row.durationMs = 0;
   }
 }
 
-function finishGate(state: ReporterState, outcome: GateOutcome | undefined): void {
+function finishGate(state: ReporterState, outcome: GateOutcome | undefined) {
   if (outcome === undefined) return;
+
   stopTicker(state);
+
   if (!outcome.ok && outcome.reason === "invalid-plan") {
     restoreCursor(state);
+
     state.stream.write(`vet: invalid plan: ${outcome.planError ?? ""}\n`);
+
     return;
   }
+
   const summary = formatSummaryLine(outcome, state.rows.length);
+
   if (state.mode === "tty") {
     renderTty(state, summary);
+
     restoreCursor(state);
+
     writeFailures(outcome, state.stream, state.stdout, state.completeFailureOutputStepIds);
   } else if (state.mode === "stream") {
     state.stream.write(`${summary}\n`);
+
     writeNotRunSummary(outcome, state.stream);
+
     writeFailures(outcome, state.stream, state.stdout, state.completeFailureOutputStepIds);
   } else if (!outcome.ok) {
     writeNotRunSummary(outcome, state.stream);
+
     writeFailures(outcome, state.stream, state.stdout, state.completeFailureOutputStepIds);
   }
 }
 
-function renderTty(state: ReporterState, summary?: string): void {
+function renderTty(state: ReporterState, summary?: string) {
   const frame = formatTtyFrame({
     rows: state.rows,
     gateStartedAtNs: state.gateStartedAtNs,
@@ -198,26 +227,35 @@ function renderTty(state: ReporterState, summary?: string): void {
     renderedLineCount: state.renderedLineCount,
     summary,
   });
+
   state.stream.write(frame.output);
+
   state.renderedLineCount = frame.lineCount;
 }
 
-function disposeReporter(state: ReporterState): void {
+function disposeReporter(state: ReporterState) {
   if (state.disposed) return;
+
   state.disposed = true;
+
   stopTicker(state);
+
   restoreCursor(state);
 }
 
-function stopTicker(state: ReporterState): void {
+function stopTicker(state: ReporterState) {
   if (state.ticker === undefined) return;
+
   clearInterval(state.ticker);
+
   state.ticker = undefined;
 }
 
-function restoreCursor(state: ReporterState): void {
+function restoreCursor(state: ReporterState) {
   if (!state.cursorHidden) return;
+
   state.stream.write(CURSOR_SHOW);
+
   state.cursorHidden = false;
 }
 
@@ -226,23 +264,30 @@ function resolveDisplayMode(input: {
   readonly stream: WritableTarget;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly stepCount: number;
-}): ReporterMode {
+}) {
   if (input.requested !== undefined && input.requested !== "auto") return input.requested;
+
   if (input.stream.isTTY !== true || Boolean(input.env.CI) || input.env.TERM === "dumb")
     return "stream";
+
   if (input.stream.rows !== undefined && input.stream.rows < input.stepCount + 3) return "stream";
+
   return "tty";
 }
 
-function formatDuration(ms: number): string {
+function formatDuration(ms: number) {
   const clamped = Number.isFinite(ms) && ms > 0 ? ms : 0;
   const roundedMs = Math.round(clamped);
+
   if (roundedMs < 1000) return `${roundedMs}ms`;
+
   if (clamped < 60_000) return `${(clamped / 1000).toFixed(2)}s`;
+
   const totalSeconds = Math.floor(clamped / 1000);
+
   return `${Math.floor(totalSeconds / 60)}m ${String(totalSeconds % 60).padStart(2, "0")}s`;
 }
 
-function defaultNowNs(): number {
+function defaultNowNs() {
   return Bun.nanoseconds();
 }

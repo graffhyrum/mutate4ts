@@ -118,16 +118,18 @@ const steps: readonly VetStep[] = [
   },
 ];
 
-export function stepRows(): readonly (readonly string[])[] {
+export function stepRows() {
   return steps.map((step) => [step.label, ...step.argv]);
 }
 
 export function recursionBlock(
   args: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
-): string | null {
+) {
   const active = env[VET_ACTIVE_ENV];
+
   if (active === undefined || active === "") return null;
+
   return `vet: recursive invocation inside "${active}" (args: ${
     args.slice(2).join(" ") || "(none)"
   }). Check package.json scripts shadowing a bun subcommand.`;
@@ -137,22 +139,29 @@ export async function main(
   argv: readonly string[],
   writeOut: (text: string) => void = writeStdout,
   writeErr: (text: string) => void = writeStderr,
-): Promise<number> {
+) {
   const blocked = preflight(steps);
+
   if (blocked !== null) {
     writeErr(`${blocked}\n`);
+
     return 1;
   }
+
   return runMain(argv, runStep, writeOut, writeErr);
 }
 
-export function preflight(plan: readonly VetStep[]): string | null {
+export function preflight(plan: readonly VetStep[]) {
   for (const step of plan) {
     const sub = step.argv[1];
+
     if (step.argv[0] !== "bun" || sub === undefined || sub === "run") continue;
+
     if (BUN_BUILTINS.has(sub)) continue;
+
     return `vet: bun has no built-in "${sub}" for step "${step.id}"; upgrade bun or update quality-gate/vet.ts`;
   }
+
   return null;
 }
 
@@ -161,15 +170,21 @@ export async function runMain(
   run: StepRun = runStep,
   writeOut: (text: string) => void = writeStdout,
   writeErr: (text: string) => void = writeStderr,
-): Promise<number> {
+) {
   if (argv.length > 3) return unknown(argv[3] ?? "", writeErr);
+
   const flag = argv[2];
+
   if (flag === "--help" || flag === "-h") {
     writeOut(HELP);
+
     return 0;
   }
+
   if (flag === "--quiet") return runVet(true, run, writeOut, writeErr);
+
   if (flag === undefined) return runVet(false, run, writeOut, writeErr);
+
   return unknown(flag, writeErr);
 }
 
@@ -179,36 +194,42 @@ export async function runVet(
   writeOut: (text: string) => void = writeStdout,
   writeErr: (text: string) => void = writeStderr,
   env: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<number> {
+) {
   const reporter = new Reporter({
     mode: quiet ? "quiet" : "auto",
     env,
     stream: { write: (chunk) => writeErr(chunk), isTTY: process.stderr.isTTY, ...ttySize() },
     stdout: { write: (chunk) => writeOut(chunk) },
   });
+
   const controller = new AbortController();
   const signals = attachOsSignals(controller);
   const observerErrors: unknown[] = [];
+
   try {
     const outcome = await runGate(toGateSteps(run), {
       signal: controller.signal,
       onEvent: (event) => reporter.onEvent(event),
       observerErrors,
     });
+
     if (!outcome.ok) {
       for (const failure of outcome.failures) {
         const step = steps.find((candidate) => candidate.id === failure.id);
+
         if (step !== undefined) reportFailure(step, failure, writeErr);
       }
     }
+
     return signals.terminationCode() ?? (observerErrors.length > 0 ? 1 : outcome.exitCode);
   } finally {
     signals.detach();
+
     reporter.dispose();
   }
 }
 
-function toGateSteps(run: StepRun): GateStep[] {
+function toGateSteps(run: StepRun) {
   return steps.map((step) => {
     return new GateStep({
       id: step.id,
@@ -220,32 +241,35 @@ function toGateSteps(run: StepRun): GateStep[] {
   });
 }
 
-function reportFailure(step: VetStep, failure: FailedStep, writeErr: (text: string) => void): void {
+function reportFailure(step: VetStep, failure: FailedStep, writeErr: (text: string) => void) {
   writeErr(
     `gate: FAILED at ${step.label} (${
       failure.spawnError === undefined ? `exit ${failure.exitCode}` : "could not start"
     })\n`,
   );
+
   if (failure.spawnError !== undefined) writeErr(`  error: ${failure.spawnError}\n`);
+
   writeErr(`  rule: ${step.rule}\n`);
+
   writeErr(`  command: ${step.argv.join(" ")}\n`);
+
   writeErr("  files: selected by this check\n");
+
   writeErr(
     `  fix: ${failure.spawnError === undefined ? step.fix : `Ensure the command and its required inputs exist. ${step.fix}`}\n`,
   );
+
   writeErr("  rerun: bun run vet\n");
 }
 
-function unknown(flag: string, writeErr: (text: string) => void): number {
+function unknown(flag: string, writeErr: (text: string) => void) {
   writeErr(`vet: unknown argument ${flag}\n`);
+
   return 2;
 }
 
-export async function runStep(
-  id: string,
-  argv: readonly string[],
-  signal: AbortSignal,
-): Promise<StepOutcome> {
+export async function runStep(id: string, argv: readonly string[], signal: AbortSignal) {
   return runCommandStep(argv, {
     signal,
     env: { [VET_ACTIVE_ENV]: id },
@@ -254,9 +278,12 @@ export async function runStep(
 
 if (import.meta.main) {
   const recursive = recursionBlock(process.argv, process.env);
+
   if (recursive !== null) {
     writeStderr(`${recursive}\n`);
+
     process.exit(2);
   }
+
   process.exit(await main(process.argv));
 }

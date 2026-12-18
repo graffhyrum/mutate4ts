@@ -4,7 +4,7 @@ import { utimes } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit } from "effect";
-import { parsedCli } from "../../cli/options.ts";
+import { parsedCli } from "../../cli/options/options.ts";
 import { prepareMutationRun } from "../../cli/run/prepare.ts";
 import { mutationSite } from "../../mutations/types.ts";
 import { mutationSpan } from "../ast/span.ts";
@@ -20,13 +20,16 @@ import { parseLcov } from "./coverage-index/lcov.ts";
 import { createSandbox } from "./sandbox.ts";
 import { buildPlan, hashTests, linesTouched, restoreFile, writeMutant } from "./work.ts";
 
-function tinyTestProject(): string {
+function tinyTestProject() {
   const root = tempProject();
+
   mkdirSync(join(root, "src"), { recursive: true });
+
   writeFileSync(
     join(root, "bunfig.toml"),
     ["[test]", "coverage = true", "coverageThreshold = 0.95", 'coverageDir = "cov"', ""].join("\n"),
   );
+
   writeFileSync(
     join(root, "src", "target.ts"),
     [
@@ -37,6 +40,7 @@ function tinyTestProject(): string {
       "",
     ].join("\n"),
   );
+
   for (const [name, call] of [
     ["a.test.ts", "pick(true)).toBe(1"],
     ["b.test.ts", "pick(false)).toBe(0"],
@@ -51,10 +55,11 @@ function tinyTestProject(): string {
       ].join("\n"),
     );
   }
+
   return root;
 }
 
-function tempProject(): string {
+function tempProject() {
   return mkdtempSync(join(tmpdir(), "mutate4ts-speed-"));
 }
 
@@ -74,6 +79,7 @@ function site(filePath: string, start: number, end: number) {
 describe("selectedTestCommand", () => {
   test("a bail flag and caller paths are replaced by --bail=1 and the selected file", () => {
     const command = ["bun", "test", "--timeout", "5000", "--bail=4", "src/a.ts", "src/b.ts"];
+
     expect(selectedTestCommand(command, ["src/a.test.ts"])).toEqual([
       "bun",
       "test",
@@ -94,6 +100,7 @@ describe("selectedTestCommand", () => {
 describe("coverageArgv", () => {
   test("a value flag is kept and the coverage reporter is replaced", () => {
     const command = ["bun", "test", "--timeout", "5000", "--coverage-reporter=text", "--bail=2"];
+
     expect(coverageArgv(command, "src/a.test.ts")).toEqual([
       "bun",
       "test",
@@ -157,6 +164,7 @@ describe("CoverageIndex", () => {
         ["src/b.test.ts", 80],
       ]),
     );
+
     expect(index.totalDurationMs()).toBe(200);
   });
 
@@ -176,18 +184,28 @@ describe("linesTouched", () => {
 describe("loadResultCache", () => {
   test("a corrupt cache loads as empty and can be rewritten", async () => {
     const root = tempProject();
+
     try {
       const dir = cacheDirectory(root);
+
       mkdirSync(join(dir, "results"), { recursive: true });
+
       writeFileSync(join(dir, "results", "corrupt.json"), "{not json");
+
       const cache = await loadResultCache(root, "use");
+
       expect(cache.lookup("anything")).toBeNull();
+
       cache.remember("k", { status: "survived" });
+
       await cache.flush();
+
       const saved = await Bun.file(join(dir, "results", `${process.pid}.json`)).text();
+
       expect(JSON.parse(saved).entries.k).toEqual({ status: "survived" });
     } finally {
       rmSync(cacheDirectory(root), { recursive: true, force: true });
+
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -196,62 +214,86 @@ describe("loadResultCache", () => {
 describe("loadResultCache", () => {
   test("the newest shard wins when two shards disagree", async () => {
     const root = tempProject();
+
     try {
       const dir = join(cacheDirectory(root), "results");
+
       mkdirSync(dir, { recursive: true });
+
       const oldPath = join(dir, "old.json");
       const newPath = join(dir, "new.json");
+
       writeFileSync(
         oldPath,
         JSON.stringify({ version: 1, entries: { k: { status: "survived" } } }),
       );
+
       writeFileSync(
         newPath,
         JSON.stringify({ version: 1, entries: { k: { status: "killed", exitCode: 1 } } }),
       );
+
       const now = Date.now();
+
       await utimes(oldPath, new Date(now - 10000), new Date(now - 10000));
+
       await utimes(newPath, new Date(now), new Date(now));
+
       const cache = await loadResultCache(root, "use");
+
       expect(cache.lookup("k")).toEqual({ status: "killed", exitCode: 1 });
     } finally {
       rmSync(cacheDirectory(root), { recursive: true, force: true });
+
       rmSync(root, { recursive: true, force: true });
     }
   });
 
   test("a shard that vanished before it was read is ignored", async () => {
     const root = tempProject();
+
     try {
       const dir = join(cacheDirectory(root), "results");
+
       mkdirSync(dir, { recursive: true });
+
       symlinkSync(join(dir, "missing-target"), join(dir, "gone.json"));
+
       const cache = await loadResultCache(root, "use");
+
       expect(cache.lookup("anything")).toBeNull();
     } finally {
       rmSync(cacheDirectory(root), { recursive: true, force: true });
+
       rmSync(root, { recursive: true, force: true });
     }
   });
 
   test("shards from different writers are merged on read", async () => {
     const root = tempProject();
+
     try {
       const dir = join(cacheDirectory(root), "results");
+
       mkdirSync(dir, { recursive: true });
+
       writeFileSync(
         join(dir, "111.json"),
         JSON.stringify({ version: 1, entries: { a: { status: "survived" } } }),
       );
+
       writeFileSync(
         join(dir, "222.json"),
         JSON.stringify({ version: 1, entries: { b: { status: "killed", exitCode: 1 } } }),
       );
+
       const cache = await loadResultCache(root, "use");
+
       expect(cache.lookup("a")).toEqual({ status: "survived" });
       expect(cache.lookup("b")).toEqual({ status: "killed", exitCode: 1 });
     } finally {
       rmSync(cacheDirectory(root), { recursive: true, force: true });
+
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -260,45 +302,66 @@ describe("loadResultCache", () => {
 describe("ResultCache", () => {
   test("timeouts and errors are never remembered", () => {
     const cache = new ResultCache(null, new Map());
+
     cache.remember("t", { status: "timeout", timeoutMs: 100 });
+
     cache.remember("e", { status: "error", message: "boom" });
+
     expect([cache.lookup("t"), cache.lookup("e")]).toEqual([null, null]);
   });
 
   test("a failed flush does not poison later flushes", async () => {
     const root = tempProject();
+
     try {
       writeFileSync(join(root, "blocker"), "not a directory");
+
       const blocked = join(root, "blocker", "results.json");
       const bad = new ResultCache(blocked, new Map());
+
       bad.remember("k", { status: "survived" });
+
       await expect(bad.flush()).rejects.toBeDefined();
+
       const path = join(cacheDirectory(root), "results", "other-writer.json");
       const good = new ResultCache(path, new Map());
+
       good.remember("k", { status: "survived" });
+
       await good.flush();
+
       expect(await Bun.file(path).exists()).toBe(true);
     } finally {
       rmSync(cacheDirectory(root), { recursive: true, force: true });
+
       rmSync(root, { recursive: true, force: true });
     }
   });
 
   test("a remember during an in-flight flush is still persisted", async () => {
     const root = tempProject();
+
     try {
       const path = join(cacheDirectory(root), "results", `${process.pid}.json`);
       const cache = new ResultCache(path, new Map());
+
       cache.remember("a", { status: "survived" });
+
       const flushing = cache.flush();
+
       cache.remember("b", { status: "killed", exitCode: 1 });
+
       await flushing;
+
       await cache.flush();
+
       const entries = JSON.parse(await Bun.file(path).text()).entries;
+
       expect(entries.a).toEqual({ status: "survived" });
       expect(entries.b).toEqual({ status: "killed", exitCode: 1 });
     } finally {
       rmSync(cacheDirectory(root), { recursive: true, force: true });
+
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -308,6 +371,7 @@ describe("cacheDirectory", () => {
   test("the fallback stays outside the project root", () => {
     const home = homedir();
     const path = cacheDirectory(home);
+
     expect(path === home || path.startsWith(`${home}/`)).toBe(false);
   });
 });
@@ -315,17 +379,27 @@ describe("cacheDirectory", () => {
 describe("createSandbox", () => {
   test("nested source coverage is kept but root coverage output is dropped", async () => {
     const root = tempProject();
+
     try {
       mkdirSync(join(root, "src", "coverage"), { recursive: true });
+
       mkdirSync(join(root, "coverage"), { recursive: true });
+
       mkdirSync(join(root, ".git"), { recursive: true });
+
       await Bun.write(join(root, "src", "coverage", "resolve.ts"), "export const ok = 1;\n");
+
       await Bun.write(join(root, "coverage", "lcov.info"), "stale report");
+
       await Bun.write(join(root, ".git", "HEAD"), "ref: refs/heads/main\n");
+
       const box = await createSandbox(root);
+
       try {
         expect(await Bun.file(join(box.root, "src", "coverage", "resolve.ts")).exists()).toBe(true);
+
         expect(await Bun.file(join(box.root, "coverage", "lcov.info")).exists()).toBe(false);
+
         expect(await Bun.file(join(box.root, ".git", "HEAD")).exists()).toBe(false);
       } finally {
         await box.remove();
@@ -339,17 +413,27 @@ describe("createSandbox", () => {
 describe("writeMutant and restoreFile", () => {
   test("a worker copy leaves the original bytes unchanged", async () => {
     const root = tempProject();
+
     try {
       const original = "export const flag = true;\n";
+
       mkdirSync(join(root, "src"), { recursive: true });
+
       await Bun.write(join(root, "src", "target.ts"), original);
+
       const box = await createSandbox(root);
+
       try {
         const dest = box.mappedPath("src/target.ts");
+
         await writeMutant(join(root, "src/target.ts"), dest, "export const flag = false;\n");
+
         expect(await Bun.file(join(root, "src/target.ts")).text()).toBe(original);
+
         expect(await Bun.file(dest).text()).toContain("false");
+
         await restoreFile(dest, original, "src/target.ts");
+
         expect(await Bun.file(dest).text()).toBe(original);
       } finally {
         await box.remove();
@@ -363,11 +447,16 @@ describe("writeMutant and restoreFile", () => {
 describe("collectCoverage", () => {
   test("nested source coverage is kept and root coverage output is skipped", async () => {
     const root = tempProject();
+
     try {
       const original = "export const value = 1;\n";
+
       mkdirSync(join(root, "src", "coverage"), { recursive: true });
+
       mkdirSync(join(root, "coverage"), { recursive: true });
+
       writeFileSync(join(root, "src", "target.ts"), original);
+
       writeFileSync(
         join(root, "src", "coverage", "nested.test.ts"),
         [
@@ -377,12 +466,15 @@ describe("collectCoverage", () => {
           "",
         ].join("\n"),
       );
+
       writeFileSync(join(root, "coverage", "ignored.test.ts"), "throw new Error('not a test');\n");
+
       const index = await collectCoverage({
         projectRoot: root,
         command: ["bun", "test"],
         concurrency: 1,
       });
+
       expect(index.coveringTests("src/target.ts", [1])).toContain("src/coverage/nested.test.ts");
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -391,12 +483,14 @@ describe("collectCoverage", () => {
 
   test("per-file hits select covering tests for each line", async () => {
     const root = tinyTestProject();
+
     try {
       const index = await collectCoverage({
         projectRoot: root,
         command: ["bun", "test", "a.test.ts", "b.test.ts", "src", "missing.test.ts"],
         concurrency: 2,
       });
+
       expect(index.coveringTests("src/target.ts", [3])).toEqual(["b.test.ts"]);
       expect(index.coveringTests("src/target.ts", [2])).toEqual(["a.test.ts", "b.test.ts"]);
       expect(index.coveringTests("src/target.ts", [2, 3])).toEqual(["a.test.ts", "b.test.ts"]);
@@ -410,6 +504,7 @@ describe("collectCoverage", () => {
 
   test("a missing test executable is reported as a spawn error", async () => {
     const root = tinyTestProject();
+
     try {
       await expect(
         collectCoverage({
@@ -425,13 +520,16 @@ describe("collectCoverage", () => {
 
   test("no positionals discover every test file", async () => {
     const root = tinyTestProject();
+
     try {
       const index = await collectCoverage({
         projectRoot: root,
         command: ["bun", "test"],
         concurrency: 1,
       });
+
       const covering = index.coveringTests("src/target.ts", [2]);
+
       expect(covering).toContain("a.test.ts");
       expect(covering).toContain("b.test.ts");
       expect(index.durationMs(["a.test.ts", "b.test.ts"])).toBeGreaterThan(0);
@@ -442,6 +540,7 @@ describe("collectCoverage", () => {
 
   test("a failing test file fails the coverage pass", async () => {
     const root = tinyTestProject();
+
     try {
       writeFileSync(
         join(root, "bad.test.ts"),
@@ -451,6 +550,7 @@ describe("collectCoverage", () => {
           "",
         ].join("\n"),
       );
+
       await expect(
         collectCoverage({
           projectRoot: root,
@@ -467,12 +567,16 @@ describe("collectCoverage", () => {
 describe("executeMutations", () => {
   test("uncovered mutants survive without running tests", async () => {
     const root = tempProject();
+
     try {
       const original = "export const flag = true;\n";
       const filePath = join(root, "target.ts");
+
       await Bun.write(filePath, original);
+
       const start = original.indexOf("true");
       const target = site(filePath, start, start + 4);
+
       const results = await Effect.runPromise(
         executeMutations({
           sites: [target],
@@ -485,6 +589,7 @@ describe("executeMutations", () => {
           coverage: new CoverageIndex(root, new Map(), new Map()),
         }),
       );
+
       expect(results[0]?.outcome.status).toBe("survived");
       expect(results[0]?.noCoverage).toBe(true);
     } finally {
@@ -494,9 +599,12 @@ describe("executeMutations", () => {
 
   test("a directory source path is reported as an error", async () => {
     const root = tempProject();
+
     try {
       const dir = join(root, "target.ts");
+
       mkdirSync(dir);
+
       const results = await Effect.runPromise(
         executeMutations({
           sites: [site(dir, 0, 4)],
@@ -508,6 +616,7 @@ describe("executeMutations", () => {
           projectRoot: root,
         }),
       );
+
       expect(results[0]?.outcome.status).toBe("error");
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -516,9 +625,12 @@ describe("executeMutations", () => {
 
   test("a failing test command is reported as killed", async () => {
     const root = tempProject();
+
     try {
       const filePath = join(root, "target.ts");
+
       await Bun.write(filePath, "a\nb\n");
+
       const results = await Effect.runPromise(
         executeMutations({
           sites: [site(filePath, 0, 1)],
@@ -530,6 +642,7 @@ describe("executeMutations", () => {
           projectRoot: root,
         }),
       );
+
       expect(results[0]?.outcome.status).toBe("killed");
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -538,15 +651,20 @@ describe("executeMutations", () => {
 
   test("a worker with no memory capacity fails the run", async () => {
     const root = tempProject();
+
     try {
       const filePath = join(root, "target.ts");
+
       await Bun.write(filePath, "a\nb\n");
+
       const gate = new MemoryGate({
         perWorkerKb: 1024,
         reserveKb: Number.MAX_SAFE_INTEGER,
         maxWaitMs: 1,
       });
+
       await gate.acquire();
+
       const exit = await Effect.runPromiseExit(
         executeMutations({
           sites: [site(filePath, 0, 1)],
@@ -559,6 +677,7 @@ describe("executeMutations", () => {
           gate,
         }),
       );
+
       expect(Exit.isFailure(exit)).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -593,7 +712,9 @@ describe("parseLcov", () => {
       "end_of_record",
       "",
     ].join("\n");
+
     const hits = parseLcov(text, roots);
+
     expect([...hits.keys()].sort()).toEqual(["src/t.ts", "src/u.ts"]);
     expect([...(hits.get("src/t.ts") ?? [])].sort((a, b) => a - b)).toEqual([2, 4]);
     expect([...(hits.get("src/u.ts") ?? [])]).toEqual([5]);
@@ -615,7 +736,9 @@ describe("parseLcov", () => {
       "DA:9,1",
       "",
     ].join("\n");
+
     const hits = parseLcov(text, roots);
+
     expect([...hits.keys()]).toEqual(["src/win.ts"]);
     expect([...(hits.get("src/win.ts") ?? [])]).toEqual([7]);
   });
@@ -625,6 +748,7 @@ describe("parseLcov", () => {
       ["SF:./src/a.ts", "DA:1,1", "end_of_record", "SF:src/b.ts", "DA:2,1", ""].join("\n"),
       roots,
     );
+
     expect([...hits.keys()].sort()).toEqual(["src/a.ts", "src/b.ts"]);
   });
 });
@@ -654,13 +778,16 @@ describe("isBunTestCommand", () => {
 describe("buildPlan", () => {
   test("covered sites select tests and use the selected-test timeout", async () => {
     const root = tempProject();
+
     try {
       writeFileSync(join(root, "a.test.ts"), "test('x', () => {});\n");
+
       const coverage = new CoverageIndex(
         root,
         new Map([["src/t.ts", new Map([[2, ["a.test.ts"]]])]]),
         new Map([["a.test.ts", 400]]),
       );
+
       const plan = await buildPlan({
         root,
         filePath: "src/t.ts",
@@ -673,6 +800,7 @@ describe("buildPlan", () => {
         sourceHash: "source",
         testHashes: new Map(),
       });
+
       expect(plan).toEqual({
         command: ["bun", "test", "--bail=1", "a.test.ts"],
         timeoutMs: computeTimeoutMs(400, 2),
@@ -688,15 +816,23 @@ describe("buildPlan", () => {
 describe("hashTests", () => {
   test("file hashes are memoized", async () => {
     const root = tempProject();
+
     try {
       writeFileSync(join(root, "a.test.ts"), "one\n");
+
       const memo = new Map<string, string>();
+
       const first = await hashTests(root, ["a.test.ts"], memo);
+
       writeFileSync(join(root, "a.test.ts"), "two\n");
+
       const second = await hashTests(root, ["a.test.ts"], memo);
+
       expect(second).toBe(first);
       expect(memo.get("a.test.ts")).toBeDefined();
+
       const missing = await hashTests(root, ["nope.test.ts"], new Map());
+
       expect(missing).toHaveLength(64);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -707,17 +843,24 @@ describe("hashTests", () => {
 describe("writeMutant", () => {
   test("a non-file source and an unwritable destination are FileErrors", async () => {
     const root = tempProject();
+
     try {
       const dir = join(root, "dir");
+
       mkdirSync(dir);
+
       await expect(writeMutant(dir, join(root, "out.ts"), "x")).rejects.toMatchObject({
         _tag: "FileError",
       });
+
       await expect(
         writeMutant(join(root, "missing.ts"), join(root, "out.ts"), "x"),
       ).rejects.toMatchObject({ _tag: "FileError" });
+
       const src = join(root, "src.ts");
+
       writeFileSync(src, "x");
+
       await expect(writeMutant(src, dir, "x")).rejects.toMatchObject({ _tag: "FileError" });
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -728,9 +871,12 @@ describe("writeMutant", () => {
 describe("restoreFile", () => {
   test("a failed write is a RestoreError", async () => {
     const root = tempProject();
+
     try {
       const dir = join(root, "dir");
+
       mkdirSync(dir);
+
       await expect(restoreFile(dir, "x", "reported.ts")).rejects.toMatchObject({
         _tag: "RestoreError",
       });
@@ -771,7 +917,9 @@ describe("prepareMutationRun", () => {
       testCommand: ["bun", "-e", "process.exit(0)"],
       concurrency: 1,
     });
+
     const [durationMs, coverage] = await Effect.runPromise(prepareMutationRun(opts));
+
     expect(durationMs).toBeGreaterThanOrEqual(0);
     expect(coverage).toBeUndefined();
   });
@@ -779,17 +927,22 @@ describe("prepareMutationRun", () => {
   test("a bun test command collects coverage in the project root", async () => {
     const root = tinyTestProject();
     const cwd = process.cwd();
+
     process.chdir(root);
+
     try {
       const opts = parsedCli({
         testCommand: ["bun", "test", "a.test.ts"],
         concurrency: 1,
       });
+
       const prepared = await Effect.runPromise(prepareMutationRun(opts));
+
       expect(prepared[0]).toBe(0);
       expect(Object.keys(prepared[1]?.snapshot().lines() ?? {})).toContain("src/target.ts");
     } finally {
       process.chdir(cwd);
+
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -797,16 +950,21 @@ describe("prepareMutationRun", () => {
   test("a coverage failure is lifted into BaselineFailedError", async () => {
     const root = tinyTestProject();
     const cwd = process.cwd();
+
     process.chdir(root);
+
     try {
       const opts = parsedCli({
         testCommand: ["bun", "test", "does-not-exist.test.ts"],
         concurrency: 1,
       });
+
       const failure = await Effect.runPromise(Effect.flip(prepareMutationRun(opts)));
+
       expect(failure._tag).toBe("BaselineFailedError");
     } finally {
       process.chdir(cwd);
+
       rmSync(root, { recursive: true, force: true });
     }
   });

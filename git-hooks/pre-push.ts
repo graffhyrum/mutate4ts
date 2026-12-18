@@ -6,12 +6,15 @@ export async function main(
   argv: readonly string[],
   spawn: Spawn = bunSpawn,
   writeErr: (text: string) => void = writeStderr,
-): Promise<number> {
+) {
   const name = argv[2];
+
   if (!isHookName(name)) {
     writeErr("pre-push: expected hook name pre-push or pre-merge-commit\n");
+
     return 2;
   }
+
   return runPushHook(name, spawn);
 }
 
@@ -20,20 +23,19 @@ export async function runPushHook(
   spawn: Spawn,
   record: (entry: PushMetric) => Promise<void> = recordMetric,
   now: () => number = Date.now,
-): Promise<number> {
+) {
   const started = now();
+
   const exitCode = await spawn(["bun", "run", "vet"]);
+
   const finished = now();
+
   await record(pushRecord(hook, finished, finished - started, exitCode));
+
   return exitCode;
 }
 
-function pushRecord(
-  hook: string,
-  finished: number,
-  durationMs: number,
-  exitCode: number,
-): PushMetric {
+function pushRecord(hook: string, finished: number, durationMs: number, exitCode: number) {
   return {
     timestamp: new Date(finished).toISOString(),
     hook,
@@ -48,20 +50,21 @@ function isHookName(name: string | undefined): name is "pre-push" | "pre-merge-c
 
 export type Spawn = (argv: readonly string[]) => Promise<number>;
 
-export async function bunSpawn(argv: readonly string[]): Promise<number> {
+export async function bunSpawn(argv: readonly string[]) {
   const proc = Bun.spawn([...argv], {
     stdin: "ignore",
     stdout: "inherit",
     stderr: "inherit",
   });
+
   return proc.exited;
 }
 
-function recordMetric(entry: PushMetric): Promise<void> {
+function recordMetric(entry: PushMetric) {
   return appendMetric(METRICS, entry);
 }
 
-function writeStderr(text: string): void {
+function writeStderr(text: string) {
   process.stderr.write(text);
 }
 

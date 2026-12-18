@@ -27,23 +27,23 @@ export class RunResult {
     this.#peakRssKb = peakRssKb;
   }
 
-  get exitCode(): number {
+  get exitCode() {
     return this.#exitCode;
   }
 
-  get timedOut(): boolean {
+  get timedOut() {
     return this.#timedOut;
   }
 
-  get stdout(): string {
+  get stdout() {
     return this.#stdout;
   }
 
-  get stderr(): string {
+  get stderr() {
     return this.#stderr;
   }
 
-  get peakRssKb(): number {
+  get peakRssKb() {
     return this.#peakRssKb;
   }
 }
@@ -52,14 +52,16 @@ function runTestCommand(
   command: readonly string[],
   timeoutMs: number,
   opts: { readonly cwd?: string } = {},
-): RunResult {
+) {
   const result = Bun.spawnSync([...command], {
     timeout: timeoutMs,
     detached: true,
     killSignal: "SIGKILL",
     cwd: opts.cwd,
   });
+
   if (result.exitedDueToTimeout) killProcessGroup(result.pid);
+
   return new RunResult(
     result.exitCode,
     result.exitedDueToTimeout ?? false,
@@ -68,7 +70,7 @@ function runTestCommand(
   );
 }
 
-export async function runTest(spec: TestRunSpec): Promise<RunResult> {
+export async function runTest(spec: TestRunSpec) {
   return runTestCommandAsync(spec.command, spec.timeoutMs, {
     cwd: spec.cwd,
     bail: spec.bail,
@@ -76,7 +78,7 @@ export async function runTest(spec: TestRunSpec): Promise<RunResult> {
   });
 }
 
-export function killActiveProcesses(): void {
+export function killActiveProcesses() {
   for (const pid of activePids) killProcessGroup(pid);
 }
 
@@ -84,46 +86,63 @@ export async function runTestCommandAsync(
   command: readonly string[],
   timeoutMs: number,
   opts: { readonly cwd?: string; readonly bail?: boolean; readonly signal?: AbortSignal } = {},
-): Promise<RunResult> {
+) {
   if (opts.signal?.aborted) return new RunResult(1, false, "", "stopped", 0);
+
   const argv = opts.bail === false ? command : bailCommand(command);
+
   const proc = Bun.spawn([...argv], {
     cwd: opts.cwd,
     detached: true,
     stdout: "pipe",
     stderr: "pipe",
   });
+
   activePids.add(proc.pid);
+
   let timedOut = false;
   let peakRssKb = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+
   const sampler = setInterval(() => {
     void processRssKb(proc.pid).then((kb) => {
       peakRssKb = Math.max(peakRssKb, kb);
     });
   }, 25);
+
   const expired = new Promise<void>((resolve) => {
     timer = setTimeout(() => {
       timedOut = true;
+
       killProcessGroup(proc.pid);
+
       resolve();
     }, timeoutMs);
   });
+
   const onAbort = () => killProcessGroup(proc.pid);
+
   opts.signal?.addEventListener("abort", onAbort, { once: true });
+
   try {
     await Promise.race([proc.exited.then(() => undefined), expired]);
   } finally {
     clearInterval(sampler);
+
     opts.signal?.removeEventListener("abort", onAbort);
+
     if (timer !== undefined) clearTimeout(timer);
   }
+
   if (timedOut) await Promise.allSettled([proc.exited]);
+
   const [stdout, stderr] = await Promise.all([
     withTimeout(new Response(proc.stdout).text(), OUTPUT_DRAIN_TIMEOUT_MS),
     withTimeout(new Response(proc.stderr).text(), OUTPUT_DRAIN_TIMEOUT_MS),
   ]);
+
   activePids.delete(proc.pid);
+
   return new RunResult(
     timedOut ? 1 : (proc.exitCode ?? 1),
     timedOut,
@@ -133,16 +152,19 @@ export async function runTestCommandAsync(
   );
 }
 
-export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
-  return new Promise((resolve) => {
+export function withTimeout<T>(promise: Promise<T>, ms: number) {
+  return new Promise<T | undefined>((resolve) => {
     const timer = setTimeout(() => resolve(undefined), ms);
+
     promise.then(
       (value) => {
         clearTimeout(timer);
+
         resolve(value);
       },
       () => {
         clearTimeout(timer);
+
         resolve(undefined);
       },
     );
@@ -152,7 +174,7 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | und
 export function killProcessGroup(
   pid: number,
   kill: (pid: number, signal: string) => true = (target, signal) => process.kill(target, signal),
-): void {
+) {
   try {
     kill(-pid, "SIGKILL");
   } catch (err) {
@@ -160,7 +182,7 @@ export function killProcessGroup(
   }
 }
 
-export function isMissingProcess(err: unknown): boolean {
+export function isMissingProcess(err: unknown) {
   return err instanceof Error && "code" in err && err.code === "ESRCH";
 }
 

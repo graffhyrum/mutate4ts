@@ -5,6 +5,7 @@ import { runTestCommand } from "./runner.ts";
 describe("computeTimeoutMs", () => {
   test("a fractional baseline over the floor yields an integer timeout", () => {
     const timeoutMs = computeTimeoutMs(5000.5, 1);
+
     expect(Number.isInteger(timeoutMs)).toBe(true);
     expect(timeoutMs).toBe(5001);
   });
@@ -19,6 +20,7 @@ describe("computeTimeoutMs", () => {
 
   test("the computed timeout is accepted by the runner", () => {
     const result = runTestCommand(["true"], computeTimeoutMs(5000.5, 1));
+
     expect(result.exitCode).toBe(0);
     expect(result.timedOut).toBe(false);
   });

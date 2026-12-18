@@ -1,55 +1,63 @@
 import { availableParallelism } from "node:os";
 import { test, expect, describe, spyOn } from "bun:test";
-import { CliExit } from "./exit.ts";
+import { CliExit } from "../exit.ts";
 import { parseCliOptions, parsedCli, validateCliContract, exitWithJsonError } from "./options.ts";
-import { UsageError } from "../file-contract/paths/path-key.ts";
+import { UsageError } from "../../file-contract/paths/path-key.ts";
 
-function argv(...args: string[]): string[] {
+function argv(...args: string[]) {
   return ["bun", "script.ts", ...args];
 }
 
 describe("parseCliOptions", () => {
   test("parses positional sourceFile argument", () => {
     const opts = parseCliOptions(argv("src/index.ts"));
+
     expect(opts.legacySourceFile).toBe("src/index.ts");
   });
 
   test("parses --scan flag", () => {
     const opts = parseCliOptions(argv("--scan", "src/index.ts"));
+
     expect(opts.scan).toBe(true);
   });
 
   test("parses --test-command", () => {
     const opts = parseCliOptions(argv("--test-command", "npm test", "src/index.ts"));
+
     expect(opts.testCommand).toEqual(["npm", "test"]);
   });
 
   test("parses --lines into number array", () => {
     const opts = parseCliOptions(argv("--lines", "1,5,10", "src/index.ts"));
+
     expect(opts.lines).toEqual([1, 5, 10]);
     expect(opts.legacySourceFile).toBe("src/index.ts");
   });
 
   test("a --lines value is not a source file", () => {
     const opts = parseCliOptions(argv("--lines", "1,5"));
+
     expect(opts.lines).toEqual([1, 5]);
     expect(opts.legacySourceFile).toBeUndefined();
   });
 
   test("parses --timeout-factor", () => {
     const opts = parseCliOptions(argv("--timeout-factor", "3", "src/index.ts"));
+
     expect(opts.timeoutFactor).toBe(3);
     expect(opts.legacySourceFile).toBe("src/index.ts");
   });
 
   test("a numeric flag value is not a source file", () => {
     const opts = parseCliOptions(argv("--timeout-factor", "3"));
+
     expect(opts.timeoutFactor).toBe(3);
     expect(opts.legacySourceFile).toBeUndefined();
   });
 
   test("parses --verbose flag", () => {
     const opts = parseCliOptions(argv("--verbose", "src/index.ts"));
+
     expect(opts.verbose).toBe(true);
   });
 
@@ -105,6 +113,7 @@ describe("parseCliOptions", () => {
 
   test("parsedCli supplies the caller defaults", () => {
     const defaults = parsedCli();
+
     expect(defaults).toMatchObject({
       scan: false,
       verbose: false,
@@ -215,29 +224,37 @@ describe("validateCliContract", () => {
 });
 
 describe("exit paths", () => {
-  function captureExit(run: () => unknown): { code: number; out: string; err: string } {
+  function captureExit(run: () => unknown) {
     const log = spyOn(console, "log");
     const error = spyOn(console, "error");
     let out = "";
     let err = "";
     let exit: CliExit | undefined;
+
     try {
       run();
     } catch (e) {
       if (!(e instanceof CliExit)) throw e;
+
       exit = e;
     } finally {
       out = log.mock.calls.map((args) => args.join(" ")).join("\n");
+
       err = error.mock.calls.map((args) => args.join(" ")).join("\n");
+
       log.mockRestore();
+
       error.mockRestore();
     }
+
     if (exit === undefined) throw new Error("expected the CLI to request an exit");
+
     return { code: exit.code, out, err };
   }
 
   test("--help prints usage and exits 0", () => {
     const { code, out } = captureExit(() => parseCliOptions(argv("--help")));
+
     expect(code).toBe(0);
     expect(out).toStartWith("Usage: mutate4ts [options] [sourceFile]");
   });
@@ -246,6 +263,7 @@ describe("exit paths", () => {
     const { code, err } = captureExit(() =>
       parseCliOptions(argv("--lines", "1,x", "src/index.ts")),
     );
+
     expect(code).toBe(2);
     expect(err).toContain("Error: Invalid --lines value: 1,x");
     expect(err).toContain("Usage: mutate4ts");
@@ -253,24 +271,28 @@ describe("exit paths", () => {
 
   test("unknown flag exits 2", () => {
     const { code, err } = captureExit(() => parseCliOptions(argv("--nope")));
+
     expect(code).toBe(2);
     expect(err).toContain("Unknown flag: --nope");
   });
 
   test("exitWithJsonError exits 2", () => {
     const { code, err } = captureExit(() => exitWithJsonError("bad json mode"));
+
     expect(code).toBe(2);
     expect(err).toContain("bad json mode");
   });
 
   test("--files without value exits 2", () => {
     const { code, err } = captureExit(() => parseCliOptions(argv("--files")));
+
     expect(code).toBe(2);
     expect(err).toContain("--files requires a path");
   });
 
   test("unknown --report value exits 2", () => {
     const { code, err } = captureExit(() => parseCliOptions(argv("--report", "xml")));
+
     expect(code).toBe(2);
     expect(err).toContain("Unknown --report value");
   });
@@ -279,6 +301,7 @@ describe("exit paths", () => {
     "missing %s value exits 2",
     (flag) => {
       const { code, err } = captureExit(() => parseCliOptions(argv(flag)));
+
       expect(code).toBe(2);
       expect(err).toContain("Missing value");
     },
@@ -286,6 +309,7 @@ describe("exit paths", () => {
 
   test("missing --lines value exits 2", () => {
     const { code, err } = captureExit(() => parseCliOptions(argv("--lines")));
+
     expect(code).toBe(2);
     expect(err).toContain("Missing value for --lines");
   });
@@ -294,35 +318,41 @@ describe("exit paths", () => {
     const { code, err } = captureExit(() =>
       parseCliOptions(argv("--timeout-factor", "abc", "a.ts")),
     );
+
     expect(code).toBe(2);
     expect(err).toContain("Invalid number for --timeoutFactor: abc");
   });
 
   test("parses a positive integer --concurrency", () => {
     const opts = parseCliOptions(argv("--concurrency", "4", "a.ts"));
+
     expect(opts.concurrency).toBe(4);
   });
 
   test("a missing --concurrency value exits 2", () => {
     const { code, err } = captureExit(() => parseCliOptions(argv("--concurrency")));
+
     expect(code).toBe(2);
     expect(err).toContain("Invalid number for --concurrency");
   });
 
   test("a zero --concurrency value exits 2", () => {
     const { code, err } = captureExit(() => parseCliOptions(argv("--concurrency", "0")));
+
     expect(code).toBe(2);
     expect(err).toContain("Invalid number for --concurrency");
   });
 
   test("a fractional --concurrency value exits 2", () => {
     const { code, err } = captureExit(() => parseCliOptions(argv("--concurrency", "1.5")));
+
     expect(code).toBe(2);
     expect(err).toContain("Invalid number for --concurrency");
   });
 
   test("a non-numeric --concurrency value exits 2", () => {
     const { code, err } = captureExit(() => parseCliOptions(argv("--concurrency", "abc")));
+
     expect(code).toBe(2);
     expect(err).toContain("Invalid number for --concurrency");
   });

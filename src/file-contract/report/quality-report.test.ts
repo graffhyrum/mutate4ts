@@ -19,6 +19,7 @@ describe("buildQualityReport", () => {
       { version: 1, files: { "a.ts": 2 } },
       3,
     );
+
     expect(report).toEqual({
       schema: QUALITY_REPORT_SCHEMA,
       tool: "mutate4ts",
@@ -35,6 +36,7 @@ describe("buildQualityReport", () => {
       { version: 1, files: { "a.ts": 1 } },
       1,
     );
+
     expect(report).toEqual({
       schema: QUALITY_REPORT_SCHEMA,
       tool: "mutate4ts",
@@ -54,6 +56,7 @@ describe("buildQualityReport", () => {
       { version: 1, files: { "a.ts": 1, "b.ts": 2 } },
       0,
     );
+
     expect(reportFirstPath(report)).toBe("a.ts");
   });
 
@@ -66,6 +69,7 @@ describe("buildQualityReport", () => {
       { version: 1, files: { "a.ts": 1, "b.ts": 2 } },
       0,
     );
+
     expect(reportFileCount(report)).toBe(2);
   });
 
@@ -78,6 +82,7 @@ describe("buildQualityReport", () => {
       { version: 1, files: { "a.ts": 1, "b.ts": 2 } },
       0,
     );
+
     expect(reportFailedTotal(report)).toBe(1);
   });
 
@@ -90,6 +95,7 @@ describe("buildQualityReport", () => {
       { version: 1, files: { "a.ts": 1, "b.ts": 2 } },
       0,
     );
+
     expect(reportViolationTotal(report)).toBe(4);
   });
 });
@@ -111,6 +117,7 @@ describe("baselineWouldFail", () => {
 describe("formatQualityReportJson", () => {
   test("the report is one JSON line ending in a newline", () => {
     const report = buildQualityReport(new Map([["a.ts", 1]]), null, 0);
+
     expect(formatQualityReportJson(report)).toEqual(`${JSON.stringify(report)}\n`);
   });
 });

@@ -13,6 +13,7 @@ function run(args: readonly string[], cwd: string, stdin?: string) {
     cwd,
     stdin: stdin ? Buffer.from(stdin, "utf8") : undefined,
   });
+
   return {
     exitCode: proc.exitCode,
     stdout: proc.stdout.toString(),
@@ -31,10 +32,12 @@ function parseReport(stdout: string) {
   };
 }
 
-function writeProject(dir: string, files: Record<string, string>): void {
+function writeProject(dir: string, files: Record<string, string>) {
   writeFileSync(join(dir, "package.json"), '{ "name": "contract-fixture" }\n');
+
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(join(dir, path, ".."), { recursive: true });
+
     writeFileSync(join(dir, path), content);
   }
 }
@@ -50,15 +53,17 @@ const DIRTY_TWO = [
 
 const CLEAN = "export type T = { readonly n: number };\n";
 
-function baselinePath(dir: string): string {
+function baselinePath(dir: string) {
   return join(dir, ".quality/mutate4ts-baseline.json");
 }
 
 describe("file-list contract", () => {
   describe("empty list and full scan", () => {
     let dir: string;
+
     beforeAll(() => {
       dir = mkdtempSync(join(tmpdir(), "m4t-contract-full-"));
+
       writeProject(dir, {
         "src/dirty-a.ts": DIRTY_TWO,
         "src/dirty-b.ts": "export function c() { return 1 > 0; }\n",
@@ -67,6 +72,7 @@ describe("file-list contract", () => {
         "README.md": "# x\n",
       });
     });
+
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
     test("single dirty file matches legacy one-file run", () => {
@@ -74,6 +80,7 @@ describe("file-list contract", () => {
         ["--report", "json", "--test-command", PASS_TEST, "--lines", "2", "src/dirty-a.ts"],
         dir,
       );
+
       const scoped = run(
         [
           "--report",
@@ -87,18 +94,22 @@ describe("file-list contract", () => {
         ],
         dir,
       );
+
       expect(scoped.exitCode).toBe(legacy.exitCode);
       expect(parseReport(scoped.stdout)).toEqual(parseReport(legacy.stdout));
     });
 
     test("empty files-from stdin performs a full scan", () => {
       const full = run(["--report", "json", "--test-command", PASS_TEST, "--lines", "2"], dir);
+
       const fromStdin = run(
         ["--report", "json", "--test-command", PASS_TEST, "--lines", "2", "--files-from", "-"],
         dir,
         "",
       );
+
       expect(fromStdin.exitCode).toBe(full.exitCode);
+
       expect(parseReport(fromStdin.stdout).totals.files).toBe(
         parseReport(full.stdout).totals.files,
       );
@@ -109,8 +120,11 @@ describe("file-list contract", () => {
         ["--report", "json", "--test-command", PASS_TEST, "--files", "src/clean.ts"],
         dir,
       );
+
       expect(result.exitCode).toBe(0);
+
       const doc = parseReport(result.stdout);
+
       expect(doc.files.map((f) => f.path)).toEqual(["src/clean.ts"]);
       expect(doc.files.some((f) => f.path.includes("dirty"))).toBe(false);
     });
@@ -129,14 +143,18 @@ describe("file-list contract", () => {
         ],
         dir,
       );
+
       expect(result.exitCode).toBe(1);
+
       const doc = parseReport(result.stdout);
+
       expect(doc.totals.failed).toBe(1);
       expect(doc.files.some((f) => f.path === "src/dirty-b.ts")).toBe(false);
     });
 
     test("no-argument run reports discovery set only", () => {
       const plainDir = mkdtempSync(join(tmpdir(), "m4t-discovery-"));
+
       writeProject(plainDir, {
         "src/clean.ts": CLEAN,
         "src/dirty-a.ts": CLEAN,
@@ -144,27 +162,36 @@ describe("file-list contract", () => {
         "src/clean.test.ts": 'import "./clean.ts";\n',
         "README.md": "# x\n",
       });
+
       const result = run(["--report", "json", "--test-command", PASS_TEST], plainDir);
       const doc = parseReport(result.stdout);
       const paths = doc.files.map((f) => f.path).sort();
+
       expect(paths).toEqual(["src/clean.ts", "src/dirty-a.ts", "src/dirty-b.ts"]);
       expect(paths).not.toContain("src/clean.test.ts");
       expect(paths).not.toContain("README.md");
+
       rmSync(plainDir, { recursive: true, force: true });
     });
   });
 
   describe("files-from with many paths", () => {
     let dir: string;
+
     beforeAll(() => {
       dir = mkdtempSync(join(tmpdir(), "m4t-contract-2k-"));
+
       const files: Record<string, string> = { "README.md": "#\n" };
+
       files["src/f0.ts"] = DIRTY_TWO;
+
       for (let i = 1; i < 1998; i++) {
         files[`src/f${i}.ts`] = CLEAN;
       }
+
       writeProject(dir, files);
     });
+
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
     test("accepts 2000 stdin paths", async () => {
@@ -173,16 +200,20 @@ describe("file-list contract", () => {
         "src/missing.ts",
         "README.md",
       ];
+
       const single = run(
         ["--report", "json", "--test-command", PASS_TEST, "--files", "src/f0.ts", "--lines", "2"],
         dir,
       );
+
       const many = run(
         ["--report", "json", "--test-command", PASS_TEST, "--lines", "2", "--files-from", "-"],
         dir,
         `${lines.join("\n")}\n`,
       );
+
       const doc = parseReport(many.stdout);
+
       expect(doc.files.length).toBe(1998);
       expect(doc.files.some((f) => f.path === "README.md")).toBe(false);
       expect(doc.files.some((f) => f.path === "src/missing.ts")).toBe(false);
@@ -191,6 +222,7 @@ describe("file-list contract", () => {
 
     test("missing-only list exits 0 with empty files", () => {
       const result = run(["--report", "json", "--files", "src/missing.ts"], dir);
+
       expect(result.exitCode).toBe(0);
       expect(parseReport(result.stdout).files).toEqual([]);
     });
@@ -198,6 +230,7 @@ describe("file-list contract", () => {
 
   describe("shrink-only baseline", () => {
     let dir: string;
+
     const base = () => ({
       version: 1,
       files: { "src/a.ts": 2, "src/b.ts": 0 },
@@ -205,13 +238,16 @@ describe("file-list contract", () => {
 
     beforeEach(() => {
       dir = mkdtempSync(join(tmpdir(), "m4t-contract-shrink-"));
+
       writeProject(dir, {
         "src/a.ts": DIRTY_TWO,
         "src/b.ts": CLEAN,
         "src/c.ts": "export function z() { return true; }\n",
       });
+
       mkdirSync(join(dir, ".quality"), { recursive: true });
     });
+
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
     function writeBase(doc: { version: number; files: Record<string, number> }) {
@@ -220,19 +256,25 @@ describe("file-list contract", () => {
 
     test("a.ts still at 2 violations", () => {
       writeBase(base());
+
       const result = run(
         ["--report", "json", "--test-command", PASS_TEST, "--lines", "2", "src/a.ts"],
         dir,
       );
+
       expect(result.exitCode).toBe(0);
+
       const row = parseReport(result.stdout).files[0];
+
       expect(row).toMatchObject({ path: "src/a.ts", violations: 2, baseline: 2, status: "ok" });
       expect(readFileSync(baselinePath(dir), "utf8")).toContain('"src/a.ts": 2');
     });
 
     test("a.ts at 3 violations fails and does not update", () => {
       writeBase(base());
+
       const before = readFileSync(baselinePath(dir), "utf8");
+
       const result = run(
         [
           "--report",
@@ -246,6 +288,7 @@ describe("file-list contract", () => {
         ],
         dir,
       );
+
       expect(result.exitCode).toBe(1);
       expect(parseReport(result.stdout).files[0]?.status).toBe("fail");
       expect(readFileSync(baselinePath(dir), "utf8")).toBe(before);
@@ -253,7 +296,9 @@ describe("file-list contract", () => {
 
     test("shrink stored count with --update-baseline", () => {
       writeBase({ version: 1, files: { "src/a.ts": 4 } });
+
       writeFileSync(join(dir, "src/a.ts"), "export function a() {\n  return true;\n}\n");
+
       const result = run(
         [
           "--report",
@@ -267,6 +312,7 @@ describe("file-list contract", () => {
         ],
         dir,
       );
+
       expect(result.exitCode).toBe(0);
       expect(parseReport(result.stdout).files[0]?.violations).toBe(2);
       expect(readFileSync(baselinePath(dir), "utf8")).toContain('"src/a.ts": 2');
@@ -274,18 +320,24 @@ describe("file-list contract", () => {
 
     test("new file with violation fails without key", () => {
       writeBase(base());
+
       const result = run(
         ["--report", "json", "--test-command", PASS_TEST, "--lines", "1", "--files", "src/c.ts"],
         dir,
       );
+
       expect(result.exitCode).toBe(1);
     });
 
     test("rename carry without update-baseline", () => {
       writeBase({ version: 1, files: { "old.ts": 2 } });
+
       writeFileSync(join(dir, "new.ts"), DIRTY_TWO);
+
       const pairs = join(dir, "renames.txt");
+
       writeFileSync(pairs, "old.ts\tnew.ts\n");
+
       const result = run(
         [
           "--report",
@@ -301,8 +353,11 @@ describe("file-list contract", () => {
         ],
         dir,
       );
+
       expect(result.exitCode).toBe(0);
+
       const row = parseReport(result.stdout).files[0];
+
       expect(row?.path).toBe("new.ts");
       expect(row.baseline).toBe(2);
       expect(readFileSync(baselinePath(dir), "utf8")).toContain("old.ts");
@@ -311,13 +366,16 @@ describe("file-list contract", () => {
 
   describe("unlisted survivor does not fail scoped run", () => {
     let dir: string;
+
     beforeAll(() => {
       dir = mkdtempSync(join(tmpdir(), "m4t-contract-scope-"));
+
       writeProject(dir, {
         "src/dirty.ts": DIRTY_TWO,
         "src/clean.ts": CLEAN,
       });
     });
+
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
     test("only selected file affects exit", () => {
@@ -325,7 +383,9 @@ describe("file-list contract", () => {
         ["--report", "json", "--test-command", PASS_TEST, "--files", "src/clean.ts"],
         dir,
       );
+
       expect(result.exitCode).toBe(0);
+
       expect(parseReport(result.stdout).files).toEqual([
         { path: "src/clean.ts", violations: 0, baseline: 0, status: "ok" },
       ]);
@@ -334,13 +394,17 @@ describe("file-list contract", () => {
 
   test("--files-from - reads stdin paths", () => {
     const dir = mkdtempSync(join(tmpdir(), "m4t-stdin-"));
+
     writeProject(dir, { "src/a.ts": CLEAN });
+
     const result = run(
       ["--report", "json", "--test-command", PASS_TEST, "--files-from", "-"],
       dir,
       "src/a.ts\n",
     );
+
     rmSync(dir, { recursive: true, force: true });
+
     expect(result.exitCode).toBe(0);
     expect(parseReport(result.stdout).files[0]?.path).toBe("src/a.ts");
   });

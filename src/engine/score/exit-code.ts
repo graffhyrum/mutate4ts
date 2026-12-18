@@ -5,26 +5,36 @@ import { describeFailure } from "../io/describe-failure.ts";
 
 type ExitCode = 0 | 1 | 2 | 3 | 4;
 
-function exitCodeFor(results: readonly MutationResult[]): ExitCode {
+function exitCodeFor(results: readonly MutationResult[]) {
   return results.map((r) => OUTCOME_EXIT_CODE[r.outcome.status]).reduce(higher, 0);
 }
 
 type FatalOutcome = { readonly exitCode: ExitCode | 130; readonly message: string | null };
 
-function fatalOutcome(cause: Cause.Cause<unknown>): FatalOutcome {
+function fatalOutcome(cause: Cause.Cause<unknown>) {
   const restoreError = findRestoreError(cause);
-  if (restoreError) return { exitCode: 4, message: `Error: ${describeFailure(restoreError)}` };
-  if (Cause.isInterrupted(cause)) return { exitCode: 130, message: null };
-  return { exitCode: 2, message: `Error: ${describeFailure(Cause.squash(cause))}` };
+
+  if (restoreError)
+    return {
+      exitCode: 4,
+      message: `Error: ${describeFailure(restoreError)}`,
+    } satisfies FatalOutcome;
+
+  if (Cause.isInterrupted(cause)) return { exitCode: 130, message: null } satisfies FatalOutcome;
+
+  return {
+    exitCode: 2,
+    message: `Error: ${describeFailure(Cause.squash(cause))}`,
+  } satisfies FatalOutcome;
 }
 
-function findRestoreError(cause: Cause.Cause<unknown>): RestoreError | undefined {
+function findRestoreError(cause: Cause.Cause<unknown>) {
   return [...Cause.defects(cause), ...Cause.failures(cause)].find(
     (e): e is RestoreError => e instanceof RestoreError,
   );
 }
 
-function higher(a: ExitCode, b: ExitCode): ExitCode {
+function higher(a: ExitCode, b: ExitCode) {
   return b > a ? b : a;
 }
 
@@ -35,13 +45,14 @@ const OUTCOME_EXIT_CODE: Record<MutationOutcome["status"], ExitCode> = {
   error: 3,
 };
 
-export function fatalExitCode(outcome: FatalOutcome): number {
+export function fatalExitCode(outcome: FatalOutcome) {
   return outcome.exitCode;
 }
 
-export function fatalMessage(outcome: FatalOutcome): string | null {
+export function fatalMessage(outcome: FatalOutcome) {
   return outcome.message;
 }
 
 export { exitCodeFor, fatalOutcome };
+
 export type { FatalOutcome };

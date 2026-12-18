@@ -1,38 +1,47 @@
 import { type MutationResult, type MutationOutcome } from "../run/execute.ts";
 
-function formatReport(results: readonly MutationResult[]): string {
+function formatReport(results: readonly MutationResult[]) {
   const lines = results.map(formatResult);
+
   return [...lines, ...formatErrorMessages(results), "", formatSummary(results)].join("\n");
 }
 
-function formatErrorMessages(results: readonly MutationResult[]): string[] {
+function formatErrorMessages(results: readonly MutationResult[]) {
   const counts = new Map<string, number>();
+
   for (const result of results) {
     const message = result.errorMessage;
+
     if (message !== null) counts.set(message, (counts.get(message) ?? 0) + 1);
   }
+
   if (counts.size === 0) return [];
+
   const entries = [...counts].map(([message, n]) => `    ${message} (${n}x)`);
+
   return ["", "  Error messages:", ...entries];
 }
 
-function formatResult(result: MutationResult): string {
+function formatResult(result: MutationResult) {
   const loc = `${result.site.filePath}:${result.site.line}`;
   const status = result.outcome.status.toUpperCase();
+
   return `  ${status.padEnd(9)} ${loc} ${result.site.description}${coverageSuffix(result)}`;
 }
 
-export function coverageSuffix(result: MutationResult): string {
+export function coverageSuffix(result: MutationResult) {
   return result.noCoverage ? " (no coverage)" : "";
 }
 
-function formatSummary(results: readonly MutationResult[]): string {
+function formatSummary(results: readonly MutationResult[]) {
   const killed = count(results, "killed");
   const survived = count(results, "survived");
   const timeout = count(results, "timeout");
   const errors = count(results, "error");
+
   const score =
     results.length > 0 ? (((killed + timeout) / results.length) * 100).toFixed(1) : "0.0";
+
   return [
     `Mutation Score: ${score}%`,
     `  ${killed} killed, ${survived} survived, ${timeout} timed out, ${errors} errors`,
@@ -40,11 +49,11 @@ function formatSummary(results: readonly MutationResult[]): string {
   ].join("\n");
 }
 
-function count(results: readonly MutationResult[], status: MutationOutcome["status"]): number {
+function count(results: readonly MutationResult[], status: MutationOutcome["status"]) {
   return results.filter((r) => r.outcome.status === status).length;
 }
 
-export function indentTestOutput(text: string): string {
+export function indentTestOutput(text: string) {
   return text
     .split("\n")
     .map((line) => `    ${line}`)

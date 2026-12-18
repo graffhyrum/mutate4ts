@@ -1,12 +1,12 @@
-function identity<T>(value: T): T {
+function identity<T>(value: T) {
   return value;
 }
 
-function toArray<T>(value: T): Array<T> {
+function toArray<T>(value: T) {
   return [value];
 }
 
-function compare(a: number, b: number): boolean {
+function compare(a: number, b: number) {
   return a < b;
 }
 
