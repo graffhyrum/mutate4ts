@@ -25,7 +25,7 @@ test("index entry runs main for subprocess invocation", () => {
 });
 
 test("index entry rethrows unexpected parse errors", async () => {
-  await expect(main(null as never, (() => undefined) as never)).rejects.toThrow();
+  await Promise.resolve(expect(main(null as never, (() => undefined) as never)).rejects.toThrow());
 });
 
 test("index entry exits on a parse error through the injected exit", async () => {

@@ -2,7 +2,7 @@ import { describe, test, expect, spyOn } from "bun:test";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Fiber } from "effect";
+import { Effect } from "effect";
 import { FileError } from "../../engine/io/file-ops.ts";
 import * as baselineTransform from "../../file-contract/baseline/transform.ts";
 import * as cliRun from "./run.ts";

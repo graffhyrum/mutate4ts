@@ -321,7 +321,7 @@ describe("ResultCache", () => {
 
       bad.remember("k", { status: "survived" });
 
-      await expect(bad.flush()).rejects.toBeDefined();
+      await Promise.resolve(expect(bad.flush()).rejects.toBeDefined());
 
       const path = join(cacheDirectory(root), "results", "other-writer.json");
       const good = new ResultCache(path, new Map());
@@ -506,13 +506,15 @@ describe("collectCoverage", () => {
     const root = tinyTestProject();
 
     try {
-      await expect(
-        collectCoverage({
-          projectRoot: root,
-          command: ["mutate4ts-missing-test-executable"],
-          concurrency: 1,
-        }),
-      ).rejects.toThrow("could not run mutate4ts-missing-test-executable");
+      await Promise.resolve(
+        expect(
+          collectCoverage({
+            projectRoot: root,
+            command: ["mutate4ts-missing-test-executable"],
+            concurrency: 1,
+          }),
+        ).rejects.toThrow("could not run mutate4ts-missing-test-executable"),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -551,13 +553,15 @@ describe("collectCoverage", () => {
         ].join("\n"),
       );
 
-      await expect(
-        collectCoverage({
-          projectRoot: root,
-          command: ["bun", "test", "bad.test.ts"],
-          concurrency: 1,
-        }),
-      ).rejects.toMatchObject({ _tag: "BaselineFailedError" });
+      await Promise.resolve(
+        expect(
+          collectCoverage({
+            projectRoot: root,
+            command: ["bun", "test", "bad.test.ts"],
+            concurrency: 1,
+          }),
+        ).rejects.toMatchObject({ _tag: "BaselineFailedError" }),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -849,19 +853,25 @@ describe("writeMutant", () => {
 
       mkdirSync(dir);
 
-      await expect(writeMutant(dir, join(root, "out.ts"), "x")).rejects.toMatchObject({
-        _tag: "FileError",
-      });
+      await Promise.resolve(
+        expect(writeMutant(dir, join(root, "out.ts"), "x")).rejects.toMatchObject({
+          _tag: "FileError",
+        }),
+      );
 
-      await expect(
-        writeMutant(join(root, "missing.ts"), join(root, "out.ts"), "x"),
-      ).rejects.toMatchObject({ _tag: "FileError" });
+      await Promise.resolve(
+        expect(
+          writeMutant(join(root, "missing.ts"), join(root, "out.ts"), "x"),
+        ).rejects.toMatchObject({ _tag: "FileError" }),
+      );
 
       const src = join(root, "src.ts");
 
       writeFileSync(src, "x");
 
-      await expect(writeMutant(src, dir, "x")).rejects.toMatchObject({ _tag: "FileError" });
+      await Promise.resolve(
+        expect(writeMutant(src, dir, "x")).rejects.toMatchObject({ _tag: "FileError" }),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -877,9 +887,11 @@ describe("restoreFile", () => {
 
       mkdirSync(dir);
 
-      await expect(restoreFile(dir, "x", "reported.ts")).rejects.toMatchObject({
-        _tag: "RestoreError",
-      });
+      await Promise.resolve(
+        expect(restoreFile(dir, "x", "reported.ts")).rejects.toMatchObject({
+          _tag: "RestoreError",
+        }),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

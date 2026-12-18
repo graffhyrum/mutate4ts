@@ -115,29 +115,39 @@ describe("read inputs", () => {
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
     test("rejects BOM and NUL in path lists", async () => {
-      await expect(readPathLines("-", "paths", stringReader("\uFEFFa.ts\n"))).rejects.toThrow(
-        "BOM",
+      await Promise.resolve(
+        expect(readPathLines("-", "paths", stringReader("\uFEFFa.ts\n"))).rejects.toThrow("BOM"),
       );
 
-      await expect(readPathLines(join(dir, "nul.txt"), "paths")).rejects.toThrow("NUL");
+      await Promise.resolve(
+        expect(readPathLines(join(dir, "nul.txt"), "paths")).rejects.toThrow("NUL"),
+      );
     });
 
     test("rejects missing files and bad rename lines", async () => {
-      await expect(readPathLines(join(dir, "nope.txt"), "paths")).rejects.toThrow("cannot read");
+      await Promise.resolve(
+        expect(readPathLines(join(dir, "nope.txt"), "paths")).rejects.toThrow("cannot read"),
+      );
 
-      await expect(readRenamePairs(join(dir, "bad-rename.txt"), "renames")).rejects.toThrow(
-        "from<TAB>to",
+      await Promise.resolve(
+        expect(readRenamePairs(join(dir, "bad-rename.txt"), "renames")).rejects.toThrow(
+          "from<TAB>to",
+        ),
       );
 
       writeFileSync(join(dir, "multi-tab.txt"), "a.ts\tb.ts\textra.ts\n");
 
-      await expect(readRenamePairs(join(dir, "multi-tab.txt"), "renames")).rejects.toThrow(
-        "from<TAB>to",
+      await Promise.resolve(
+        expect(readRenamePairs(join(dir, "multi-tab.txt"), "renames")).rejects.toThrow(
+          "from<TAB>to",
+        ),
       );
 
-      await expect(
-        readRenamePairs("-", "renames", stringReader("\uFEFFa.ts\tb.ts\n")),
-      ).rejects.toThrow("BOM");
+      await Promise.resolve(
+        expect(readRenamePairs("-", "renames", stringReader("\uFEFFa.ts\tb.ts\n"))).rejects.toThrow(
+          "BOM",
+        ),
+      );
     });
 
     test("pathExists", async () => {

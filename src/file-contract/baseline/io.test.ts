@@ -35,7 +35,7 @@ describe("file-contract baseline IO", () => {
 
     writeFileSync(path, '\uFEFF{"version":1,"files":{}}', "utf8");
 
-    await expect(readBaselineFile(path)).rejects.toThrow("BOM");
+    await Promise.resolve(expect(readBaselineFile(path)).rejects.toThrow("BOM"));
   });
 
   test("missing baseline file returns null", async () => {
@@ -90,7 +90,7 @@ describe("file-contract baseline IO", () => {
 
     writeFileSync(path, "{not json");
 
-    await expect(readBaselineFile(path)).rejects.toThrow(UsageError);
+    await Promise.resolve(expect(readBaselineFile(path)).rejects.toThrow(UsageError));
   });
 
   test("applyRenamesInMemory applies sorted rename batches", async () => {
@@ -236,37 +236,41 @@ describe("file-contract baseline IO", () => {
 
     writeFileSync(nullPath, "null");
 
-    await expect(readBaselineFile(nullPath)).rejects.toThrow("invalid shape");
+    await Promise.resolve(expect(readBaselineFile(nullPath)).rejects.toThrow("invalid shape"));
 
     const versionPath = join(dir, "shape.json");
 
     writeFileSync(versionPath, JSON.stringify({ version: 2, files: {} }));
 
-    await expect(readBaselineFile(versionPath)).rejects.toThrow("unsupported version");
+    await Promise.resolve(
+      expect(readBaselineFile(versionPath)).rejects.toThrow("unsupported version"),
+    );
 
     const filesPath = join(dir, "files.json");
 
     writeFileSync(filesPath, JSON.stringify({ version: 1, files: [] }));
 
-    await expect(readBaselineFile(filesPath)).rejects.toThrow("invalid files map");
+    await Promise.resolve(expect(readBaselineFile(filesPath)).rejects.toThrow("invalid files map"));
 
     const missingFiles = join(dir, "missing-files.json");
 
     writeFileSync(missingFiles, JSON.stringify({ version: 1 }));
 
-    await expect(readBaselineFile(missingFiles)).rejects.toThrow("invalid files map");
+    await Promise.resolve(
+      expect(readBaselineFile(missingFiles)).rejects.toThrow("invalid files map"),
+    );
 
     const keyPath = join(dir, "key.json");
 
     writeFileSync(keyPath, JSON.stringify({ version: 1, files: { "": 1 } }));
 
-    await expect(readBaselineFile(keyPath)).rejects.toThrow("invalid key");
+    await Promise.resolve(expect(readBaselineFile(keyPath)).rejects.toThrow("invalid key"));
 
     const countPath = join(dir, "count.json");
 
     writeFileSync(countPath, JSON.stringify({ version: 1, files: { "a.ts": -1 } }));
 
-    await expect(readBaselineFile(countPath)).rejects.toThrow("invalid count");
+    await Promise.resolve(expect(readBaselineFile(countPath)).rejects.toThrow("invalid count"));
   });
 
   test("rename errors and chained renames", async () => {
@@ -275,37 +279,47 @@ describe("file-contract baseline IO", () => {
     process.chdir(dir);
 
     try {
-      await expect(
-        applyRenamesInMemory({ version: 1, files: { "a.ts": 1 } }, [
-          { from: "a.ts", to: "b.ts" },
-          { from: "b.ts", to: "a.ts" },
-        ]),
-      ).rejects.toThrow("cycle");
+      await Promise.resolve(
+        expect(
+          applyRenamesInMemory({ version: 1, files: { "a.ts": 1 } }, [
+            { from: "a.ts", to: "b.ts" },
+            { from: "b.ts", to: "a.ts" },
+          ]),
+        ).rejects.toThrow("cycle"),
+      );
 
-      await expect(
-        applyRenamesInMemory({ version: 1, files: {} }, [{ from: "nope.ts", to: "new.ts" }]),
-      ).resolves.toBeDefined();
+      await Promise.resolve(
+        expect(
+          applyRenamesInMemory({ version: 1, files: {} }, [{ from: "nope.ts", to: "new.ts" }]),
+        ).resolves.toBeDefined(),
+      );
 
       writeFileSync(join(dir, "dup.ts"), "export const d = 1;\n");
 
-      await expect(
-        applyRenamesInMemory({ version: 1, files: { "old.ts": 1, "dup.ts": 2 } }, [
-          { from: "old.ts", to: "dup.ts" },
-        ]),
-      ).rejects.toThrow("already has a baseline key");
+      await Promise.resolve(
+        expect(
+          applyRenamesInMemory({ version: 1, files: { "old.ts": 1, "dup.ts": 2 } }, [
+            { from: "old.ts", to: "dup.ts" },
+          ]),
+        ).rejects.toThrow("already has a baseline key"),
+      );
 
-      await expect(
-        applyRenamesInMemory({ version: 1, files: { "old.ts": 1 } }, [
-          { from: "old.ts", to: "missing.ts" },
-        ]),
-      ).rejects.toThrow("does not exist");
+      await Promise.resolve(
+        expect(
+          applyRenamesInMemory({ version: 1, files: { "old.ts": 1 } }, [
+            { from: "old.ts", to: "missing.ts" },
+          ]),
+        ).rejects.toThrow("does not exist"),
+      );
 
-      await expect(
-        applyRenamesInMemory({ version: 1, files: {} }, [
-          { from: "x.ts", to: "new.ts" },
-          { from: "y.ts", to: "new.ts" },
-        ]),
-      ).rejects.toThrow("duplicate");
+      await Promise.resolve(
+        expect(
+          applyRenamesInMemory({ version: 1, files: {} }, [
+            { from: "x.ts", to: "new.ts" },
+            { from: "y.ts", to: "new.ts" },
+          ]),
+        ).rejects.toThrow("duplicate"),
+      );
     } finally {
       process.chdir(cwd);
     }

@@ -1,7 +1,6 @@
 import { mkdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { MutationSite } from "../../mutations/registry.ts";
-import { applyMutation } from "../ast/apply.ts";
 import { FileError, RestoreError } from "../io/file-ops.ts";
 import { computeTimeoutMs } from "../run/timeout.ts";
 import { selectedTestCommand } from "./bun-args.ts";

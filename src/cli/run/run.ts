@@ -32,7 +32,6 @@ import {
   recordFileResults,
   type AggregatedRun,
 } from "../../engine/score/count.ts";
-import type { QualityReport } from "../../file-contract/report/quality.ts";
 
 export async function runFromArgv(
   argv: readonly string[],

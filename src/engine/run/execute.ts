@@ -59,7 +59,7 @@ async function runMutants(opts: ExecuteOptions) {
 
   for (const site of opts.sites) plans.push(await buildPlan({ ...base, site }));
 
-  const results = new Array<MutationResult>(opts.sites.length);
+  const results = Array.from<MutationResult>({ length: opts.sites.length });
   const pending: number[] = [];
   const state = { finished: 0 };
 

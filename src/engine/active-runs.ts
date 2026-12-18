@@ -12,5 +12,5 @@ export function trackRun<T>(run: Promise<T>) {
 }
 
 export async function drainRuns() {
-  while (runs.size > 0) await Promise.allSettled([...runs]);
+  while (runs.size > 0) await Promise.allSettled(runs);
 }

@@ -4,6 +4,8 @@ import { testPositionals } from "../bun-args.ts";
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", ".mutate4ts-cache"]);
 const TEST_FILE = /(?:\.test|\.spec|_test|_spec)\.[cm]?[jt]sx?$/;
+const ESCAPE = "\u001b";
+const ANSI_COLOR = new RegExp(`${ESCAPE}\\[[0-9;]*m`, "g");
 
 export async function discoverTestFiles(projectRoot: string, command: readonly string[]) {
   const positionals = testPositionals(command.slice(2));
@@ -140,7 +142,7 @@ async function expandPositional(root: string, all: readonly string[], positional
 }
 
 function failureCount(output: string) {
-  const plain = output.replace(/\u001b\[[0-9;]*m/g, "");
+  const plain = output.replace(ANSI_COLOR, "");
   const matches = [...plain.matchAll(/^\s*(\d+)\s+fail\s*$/gm)];
   const raw = matches.at(-1)?.[1];
 

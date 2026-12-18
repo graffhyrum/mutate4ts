@@ -94,8 +94,6 @@ async function captureCommand(proc: ReturnType<typeof Bun.spawn>, options: Comma
   try {
     const exitCode = await proc.exited;
 
-    const aborted = watch.wasAborted();
-
     const output = await collectCommandOutput(stdoutCapture, stderrCapture, () =>
       watch.wasAborted(),
     );

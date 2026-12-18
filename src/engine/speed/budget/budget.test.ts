@@ -82,9 +82,9 @@ describe("MemoryGate", () => {
 
     expect(await gate.admit(3)).toBe(1);
 
-    await expect(gate.acquire()).resolves.toBeUndefined();
+    await Promise.resolve(expect(gate.acquire()).resolves.toBeUndefined());
 
-    await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
+    await Promise.resolve(expect(gate.acquire()).rejects.toThrow("memory budget: no capacity"));
   });
 
   test("a pending admission is counted before its RSS is visible", async () => {
@@ -95,9 +95,9 @@ describe("MemoryGate", () => {
       snapshot: async () => new MemorySnapshot(1024, 2048, 8),
     });
 
-    await expect(gate.acquire()).resolves.toBeUndefined();
+    await Promise.resolve(expect(gate.acquire()).resolves.toBeUndefined());
 
-    await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
+    await Promise.resolve(expect(gate.acquire()).rejects.toThrow("memory budget: no capacity"));
   });
 
   test("a measured process raises the per-worker estimate", () => {
@@ -149,7 +149,7 @@ describe("MemoryGate", () => {
 
     controller.abort();
 
-    await expect(waiting).rejects.toThrow("memory budget: cancelled");
+    await Promise.resolve(expect(waiting).rejects.toThrow("memory budget: cancelled"));
   });
 
   test("acquire fails visibly when memory never frees up", async () => {
@@ -159,11 +159,11 @@ describe("MemoryGate", () => {
       maxWaitMs: 1,
     });
 
-    await expect(gate.acquire()).resolves.toBeUndefined();
+    await Promise.resolve(expect(gate.acquire()).resolves.toBeUndefined());
 
-    await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
+    await Promise.resolve(expect(gate.acquire()).rejects.toThrow("memory budget: no capacity"));
 
-    await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
+    await Promise.resolve(expect(gate.acquire()).rejects.toThrow("memory budget: no capacity"));
   });
 });
 

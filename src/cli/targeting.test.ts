@@ -1,5 +1,4 @@
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
-import * as readInputs from "../file-contract/paths/read-inputs.ts";
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

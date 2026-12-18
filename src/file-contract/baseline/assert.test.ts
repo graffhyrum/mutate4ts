@@ -28,7 +28,7 @@ describe("baseline assert helpers", () => {
 
     writeFileSync(present, "{}");
 
-    await expect(assertBaselineAbsent(present)).rejects.toThrow("already exists");
+    await Promise.resolve(expect(assertBaselineAbsent(present)).rejects.toThrow("already exists"));
 
     expect(() => assertBaselinePresent(null)).toThrow("missing");
 
