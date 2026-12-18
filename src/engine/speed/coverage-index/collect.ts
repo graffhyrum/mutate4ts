@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { BaselineFailedError, SpawnError } from "../../io/baseline.ts";
-import { runTest } from "../../run/runner.ts";
+import { killActiveProcesses, runTest } from "../../run/runner.ts";
 import { coverageArgv } from "../bun-args.ts";
 import { MemoryGate } from "../budget/budget.ts";
 import { createSandbox, type ProjectSandbox } from "../sandbox.ts";
@@ -26,18 +26,32 @@ export async function collectCoverage(input: {
   readonly gate?: MemoryGate;
   readonly noCache?: boolean;
 }): Promise<CoverageIndex> {
-  const key = await coverageKey(input.projectRoot, input.command);
-  const cached =
-    input.noCache === true ? null : await loadCoverageCache(input.projectRoot, input.command, key);
-  if (cached !== null) return cached;
-  const testFiles = await discoverTestFiles(input.projectRoot, input.command);
-  if (testFiles.length === 0) throw new BaselineFailedError({ exitCode: 1 });
-  const hits = new Map<string, Map<number, Set<string>>>();
-  const durations = new Map<string, number>();
-  await runCoverage(input, testFiles, hits, durations);
-  const index = new CoverageIndex(input.projectRoot, freezeHits(hits), durations);
-  await saveCoverageCache(input.projectRoot, input.command, index, key);
-  return index;
+  const boxes: ProjectSandbox[] = [];
+  for (let index = 0; index < Math.max(1, input.concurrency); index++)
+    boxes.push(await createSandbox(input.projectRoot));
+  try {
+    const measured = boxes[0];
+    if (measured === undefined) throw new Error("no coverage sandbox");
+    const key = await coverageKey(measured.root, input.command);
+    const cached =
+      input.noCache === true
+        ? null
+        : await loadCoverageCache(input.projectRoot, input.command, key);
+    if (cached !== null) return cached;
+    const testFiles = await discoverTestFiles(measured.root, input.command);
+    if (testFiles.length === 0) throw new BaselineFailedError({ exitCode: 1 });
+    const admitted =
+      input.gate === undefined ? input.concurrency : await input.gate.admit(input.concurrency);
+    const workers = Math.max(1, Math.min(admitted, testFiles.length));
+    const hits = new Map<string, Map<number, Set<string>>>();
+    const durations = new Map<string, number>();
+    await runCoverage(input, boxes.slice(0, workers), testFiles, hits, durations);
+    const index = new CoverageIndex(measured.root, freezeHits(hits), durations);
+    await saveCoverageCache(input.projectRoot, input.command, index, key);
+    return index;
+  } finally {
+    await Promise.all(boxes.map((box) => box.remove()));
+  }
 }
 
 export function isBunTestCommand(command: readonly string[]): boolean {
@@ -49,31 +63,35 @@ export function isBunTestCommand(command: readonly string[]): boolean {
 
 async function runCoverage(
   input: {
-    readonly projectRoot: string;
     readonly command: readonly string[];
-    readonly concurrency: number;
     readonly gate?: MemoryGate;
   },
+  boxes: readonly ProjectSandbox[],
   testFiles: readonly string[],
   hits: Map<string, Map<number, Set<string>>>,
   durations: Map<string, number>,
 ): Promise<void> {
-  const admitted =
-    input.gate === undefined ? input.concurrency : await input.gate.admit(input.concurrency);
-  const workers = Math.max(1, Math.min(admitted, testFiles.length));
-  const boxes: ProjectSandbox[] = [];
-  for (let i = 0; i < workers; i++) boxes.push(await createSandbox(input.projectRoot));
+  const controller = new AbortController();
   try {
-    const slices = splitRoundRobin(testFiles, workers);
+    const slices = splitRoundRobin(testFiles, boxes.length);
     const settled = await Promise.allSettled(
       slices.map((slice, index) =>
-        coverSlice(boxes[index], input.command, slice, hits, durations, input.gate),
+        coverSlice(
+          boxes[index],
+          input.command,
+          slice,
+          hits,
+          durations,
+          input.gate,
+          controller.signal,
+          controller,
+        ),
       ),
     );
     const failure = settled.find((item) => item.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;
   } finally {
-    await Promise.all(boxes.map((box) => box.remove()));
+    controller.abort();
   }
 }
 
@@ -83,16 +101,23 @@ async function coverSlice(
   files: readonly string[],
   hits: Map<string, Map<number, Set<string>>>,
   durations: Map<string, number>,
-  gate?: MemoryGate,
+  gate: MemoryGate | undefined,
+  signal: AbortSignal,
+  controller: AbortController,
 ): Promise<void> {
   if (box === undefined) return;
   for (const file of files) {
-    if (gate !== undefined) await gate.acquire();
+    if (signal.aborted) return;
+    if (gate !== undefined) await gate.acquire(signal);
     try {
-      const measured = await coverFile(box, command, file);
+      const measured = await coverFile(box, command, file, signal);
       gate?.observe(measured.peakRssKb);
       durations.set(file, measured.durationMs);
       for (const [source, lines] of measured.hits) addHit(hits, source, lines, file);
+    } catch (error) {
+      killActiveProcesses();
+      controller.abort();
+      throw error;
     } finally {
       gate?.release();
     }
@@ -103,6 +128,7 @@ async function coverFile(
   box: ProjectSandbox,
   command: readonly string[],
   testFile: string,
+  signal: AbortSignal,
 ): Promise<{
   readonly durationMs: number;
   readonly hits: Map<string, Set<number>>;
@@ -117,6 +143,7 @@ async function coverFile(
       timeoutMs: COVERAGE_TIMEOUT_MS,
       cwd: box.root,
       bail: false,
+      signal,
     });
   } catch (cause) {
     throw new SpawnError({ command: argv, cause });

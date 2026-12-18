@@ -110,8 +110,9 @@ export class MemoryGate {
     });
   }
 
-  acquire(): Promise<void> {
-    const run = this.#chain.then(() => this.waitForSlot());
+  acquire(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(new Error("memory budget: cancelled"));
+    const run = this.#chain.then(() => this.waitForSlot(signal));
     this.#chain = run.then(
       () => undefined,
       () => undefined,
@@ -123,9 +124,10 @@ export class MemoryGate {
     this.#active = Math.max(0, this.#active - 1);
   }
 
-  private async waitForSlot(): Promise<void> {
+  private async waitForSlot(signal?: AbortSignal): Promise<void> {
     const started = Date.now();
     for (;;) {
+      if (signal?.aborted) throw new Error("memory budget: cancelled");
       const snapshot = await this.#snapshot();
       const capacity = slotCapacity(snapshot, this.#perWorkerKb, this.#reserveKb);
       if (this.#active < capacity) {

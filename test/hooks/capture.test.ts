@@ -1,5 +1,5 @@
 import { expect, spyOn, test, describe } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main, runStep } from "../../scripts/vet.ts";
@@ -120,6 +120,30 @@ describe("runCommandStep", () => {
       expect(performance.now() - abortedAt).toBeLessThan(2000);
     } finally {
       rmSync(marker, { force: true });
+    }
+  });
+
+  test("a surviving descendant is stopped in live and captured mode", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mutate4ts-group-"));
+    const script = join(dir, "descendant.sh");
+    const marker = join(dir, "survived");
+    try {
+      await Bun.write(script, `trap '' TERM; sleep 1; touch ${marker}\n`);
+      chmodSync(script, 0o755);
+      for (const live of [true, false]) {
+        const controller = new AbortController();
+        const running = runCommandStep(["sh", "-c", `${script} & sleep 0.2; exit 0`], {
+          signal: controller.signal,
+          live,
+          killTimeoutMs: 100,
+        });
+        await Bun.sleep(20);
+        controller.abort();
+        expect((await running).kind).toBe("cancelled");
+        expect(existsSync(marker)).toBe(false);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

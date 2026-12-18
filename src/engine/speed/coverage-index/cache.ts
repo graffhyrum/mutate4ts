@@ -5,7 +5,7 @@ import { cacheDirectory, hashContent } from "../cache.ts";
 import { CoverageIndex, CoverageSnapshot } from "./index.ts";
 
 const VERSION = 1;
-const SKIP_DIRS = new Set(["node_modules", "dist"]);
+const SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".quality", ".cache"]);
 const INPUT_EXTENSIONS = new Set([
   ".ts",
   ".tsx",
@@ -88,14 +88,8 @@ export async function coverageKey(
     entries.map(async (rel) => {
       const segments = rel.split(sep);
       const name = basename(rel);
-      if (
-        segments.some((part, index) => {
-          if (SKIP_DIRS.has(part)) return true;
-          if (!part.startsWith(".")) return false;
-          return index !== segments.length - 1 || !isEnvFile(name);
-        })
-      )
-        return null;
+      if (segments.some((part) => SKIP_DIRS.has(part))) return null;
+      if (name.startsWith(".") && !isEnvFile(name)) return null;
       if (segments[0] === "coverage") return null;
       if (!isEnvFile(name) && !INPUT_EXTENSIONS.has(extname(name))) return null;
       const abs = join(projectRoot, rel);

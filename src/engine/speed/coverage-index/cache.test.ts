@@ -67,7 +67,11 @@ describe("coverageKey", () => {
     const withFixture = await coverageKey(root, command);
     expect(withFixture).not.toBe(before);
     writeFileSync(join(root, ".env"), "FEATURE=on\n");
-    expect(await coverageKey(root, command)).not.toBe(withFixture);
+    const withEnv = await coverageKey(root, command);
+    expect(withEnv).not.toBe(withFixture);
+    mkdirSync(join(root, ".fixtures"), { recursive: true });
+    writeFileSync(join(root, ".fixtures", "mode.txt"), "on\n");
+    expect(await coverageKey(root, command)).not.toBe(withEnv);
   });
 });
 

@@ -28,7 +28,7 @@ type CommandOutput = {
 
 type AbortWatch = {
   readonly wasAborted: () => boolean;
-  readonly dispose: () => void;
+  readonly dispose: () => Promise<void>;
 };
 
 export function runCommandStep(
@@ -74,7 +74,7 @@ async function captureLive(
     if (exitCode === 0) return StepOutcome.passed();
     return StepOutcome.failed(exitCode, "", "");
   } finally {
-    watch.dispose();
+    await watch.dispose();
   }
 }
 
@@ -93,7 +93,7 @@ async function captureCommand(
     );
     return commandOutcome(exitCode, output, watch.wasAborted());
   } finally {
-    watch.dispose();
+    await watch.dispose();
   }
 }
 
@@ -104,27 +104,35 @@ function watchAbort(proc: ReturnType<typeof Bun.spawn>, options: CommandStepOpti
     options.killTimeoutMs === undefined ? DEFAULT_KILL_TIMEOUT_MS : options.killTimeoutMs;
   let aborted = false;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
+  let deadline = 0;
   const onAbort = () => {
     aborted = true;
     signalProcessGroup(proc, interruptSignal);
-    if (killTimeoutMs !== null)
+    if (killTimeoutMs !== null) {
+      deadline = Date.now() + killTimeoutMs;
       killTimer = setTimeout(() => signalProcessGroup(proc, "SIGKILL"), killTimeoutMs);
+    }
   };
   if (signal?.aborted) onAbort();
   else signal?.addEventListener("abort", onAbort, { once: true });
   return {
     wasAborted: () => aborted,
-    dispose: () => {
-      if (killTimer !== undefined) {
-        try {
-          process.kill(-proc.pid, 0);
-        } catch (error) {
-          if (isMissingProcess(error)) clearTimeout(killTimer);
-        }
-      }
+    dispose: async () => {
       signal?.removeEventListener("abort", onAbort);
+      if (killTimer === undefined) return;
+      while (processGroupAlive(proc.pid) && Date.now() < deadline) await Bun.sleep(10);
+      clearTimeout(killTimer);
     },
   };
+}
+
+function processGroupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    return !isMissingProcess(error);
+  }
 }
 
 function isMissingProcess(error: unknown): boolean {

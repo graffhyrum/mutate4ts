@@ -121,6 +121,20 @@ describe("MemoryGate", () => {
     gate.release();
   });
 
+  test("an abort signal releases a worker waiting for a slot", async () => {
+    const gate = new MemoryGate({
+      perWorkerKb: 1024,
+      reserveKb: Number.MAX_SAFE_INTEGER,
+      maxWaitMs: 1000,
+      snapshot: async () => new MemorySnapshot(1024, 2048, 8),
+    });
+    await gate.acquire();
+    const controller = new AbortController();
+    const waiting = gate.acquire(controller.signal);
+    controller.abort();
+    await expect(waiting).rejects.toThrow("memory budget: cancelled");
+  });
+
   test("acquire fails visibly when memory never frees up", async () => {
     const gate = new MemoryGate({
       perWorkerKb: 1024,
