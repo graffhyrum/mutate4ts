@@ -22,7 +22,6 @@ dist/
 .cursorindexingignore
 .specstory/
 .kilocodemodes
-.opencode/
 
 # Dolt database files (added by bd init)
 .beads/
