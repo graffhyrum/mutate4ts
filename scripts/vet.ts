@@ -15,6 +15,8 @@ Run the quality gates, overlapping independent checks.
 
 export const VET_ACTIVE_ENV = "VET_ACTIVE_STEP";
 const BUN_BUILTINS = new Set(["run", "test", "check", "x", "audit", "build", "fmt"]);
+const writeStdout = process.stdout.write.bind(process.stdout);
+const writeStderr = process.stderr.write.bind(process.stderr);
 
 export type VetStep = {
   readonly id: string;
@@ -133,13 +135,17 @@ export function recursionBlock(
   }). Check package.json scripts shadowing a bun subcommand.`;
 }
 
-export async function main(argv: readonly string[]): Promise<number> {
+export async function main(
+  argv: readonly string[],
+  writeOut: (text: string) => void = writeStdout,
+  writeErr: (text: string) => void = writeStderr,
+): Promise<number> {
   const blocked = preflight(steps);
   if (blocked !== null) {
-    writeStderr(`${blocked}\n`);
+    writeErr(`${blocked}\n`);
     return 1;
   }
-  return runMain(argv, runStep, writeStdout, writeStderr);
+  return runMain(argv, runStep, writeOut, writeErr);
 }
 
 export function preflight(plan: readonly VetStep[]): string | null {
@@ -174,9 +180,11 @@ export async function runVet(
   run: StepRun = runStep,
   writeOut: (text: string) => void = writeStdout,
   writeErr: (text: string) => void = writeStderr,
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<number> {
   const reporter = new Reporter({
     mode: quiet ? "quiet" : "auto",
+    env,
     stream: { write: (chunk) => writeErr(chunk), isTTY: process.stderr.isTTY, ...ttySize() },
     stdout: { write: (chunk) => writeOut(chunk) },
   });
@@ -242,14 +250,6 @@ export async function runStep(
     signal,
     env: { [VET_ACTIVE_ENV]: id },
   });
-}
-
-function writeStdout(text: string): void {
-  process.stdout.write(text);
-}
-
-function writeStderr(text: string): void {
-  process.stderr.write(text);
 }
 
 if (import.meta.main) {

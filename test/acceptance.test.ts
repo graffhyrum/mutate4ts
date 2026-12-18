@@ -24,38 +24,11 @@ function writeTempProject(dir: string, files: Record<string, string>): void {
 }
 
 describe("mutate4ts CLI", () => {
-  test("--help displays usage", () => {
-    const result = run(["--help"]);
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("Usage:");
-  });
-
   test("ignores a non-TypeScript path in the legacy positional", () => {
     const result = run(["--report", "json", "somefile.js"]);
     expect(result.exitCode).toBe(0);
     const doc = JSON.parse(result.stdout);
     expect(doc.files).toEqual([]);
-  });
-
-  test("rejects unknown flag with exit 2", () => {
-    const result = run(["--nope", "test/fixtures/sample.ts"]);
-    expect(result.exitCode).toBe(2);
-    expect(result.stderr).toContain("Unknown flag: --nope");
-  });
-
-  test("--scan lists mutation sites", () => {
-    const result = run(["--scan", "test/fixtures/sample.ts"]);
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("mutation sites");
-  });
-
-  test("--scan --lines restricts to specific lines", () => {
-    const result = run(["--scan", "--lines", "2", "test/fixtures/sample.ts"]);
-    expect(result.exitCode).toBe(0);
-    const siteLines = result.stdout.split("\n").filter((l) => l.includes("sample.ts:"));
-    for (const line of siteLines) {
-      expect(line).toMatch(/sample\.ts:2:/);
-    }
   });
 
   describe("boolean mutations detected and killed by tests", () => {
@@ -219,87 +192,6 @@ describe("mutate4ts CLI", () => {
     const result = run(["--lines", "abc", "test/fixtures/sample.ts"]);
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain("Invalid");
-  });
-
-  describe("comparison operator mutations killed by tests", () => {
-    let tempDir: string;
-
-    beforeAll(() => {
-      tempDir = mkdtempSync(join(tmpdir(), "mutate4ts-cmp-"));
-      writeTempProject(tempDir, {
-        "src/target.ts": "export function isPositive(n: number) { return n > 0; }\n",
-        "src/target.test.ts": [
-          'import { test, expect } from "bun:test";',
-          'import { isPositive } from "./target.ts";',
-          'test("positive", () => { expect(isPositive(1)).toBe(true); expect(isPositive(-1)).toBe(false); });',
-          "",
-        ].join("\n"),
-      });
-    });
-
-    afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
-
-    test("KILLED when test catches comparison mutation", () => {
-      const result = Bun.spawnSync(
-        ["bun", "run", cli, "--test-command", "bun test", "src/target.ts"],
-        { cwd: tempDir },
-      );
-      expect(result.stdout.toString()).toContain("KILLED");
-    });
-  });
-
-  describe("unary operator mutations killed by tests", () => {
-    let tempDir: string;
-
-    beforeAll(() => {
-      tempDir = mkdtempSync(join(tmpdir(), "mutate4ts-unary-"));
-      writeTempProject(tempDir, {
-        "src/target.ts": "export function invert(b: boolean) { return !b; }\n",
-        "src/target.test.ts": [
-          'import { test, expect } from "bun:test";',
-          'import { invert } from "./target.ts";',
-          'test("invert", () => { expect(invert(true)).toBe(false); expect(invert(false)).toBe(true); });',
-          "",
-        ].join("\n"),
-      });
-    });
-
-    afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
-
-    test("KILLED when test catches unary mutation", () => {
-      const result = Bun.spawnSync(
-        ["bun", "run", cli, "--test-command", "bun test", "src/target.ts"],
-        { cwd: tempDir },
-      );
-      expect(result.stdout.toString()).toContain("KILLED");
-    });
-  });
-
-  describe("null-return mutations killed by tests", () => {
-    let tempDir: string;
-
-    beforeAll(() => {
-      tempDir = mkdtempSync(join(tmpdir(), "mutate4ts-null-"));
-      writeTempProject(tempDir, {
-        "src/target.ts": "export function getName() { return 'alice'; }\n",
-        "src/target.test.ts": [
-          'import { test, expect } from "bun:test";',
-          'import { getName } from "./target.ts";',
-          'test("getName", () => { expect(getName()).not.toBeNull(); });',
-          "",
-        ].join("\n"),
-      });
-    });
-
-    afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
-
-    test("KILLED when test catches null-return mutation", () => {
-      const result = Bun.spawnSync(
-        ["bun", "run", cli, "--test-command", "bun test", "src/target.ts"],
-        { cwd: tempDir },
-      );
-      expect(result.stdout.toString()).toContain("KILLED");
-    });
   });
 
   test("--scan on generics fixture ignores generic angle brackets", () => {

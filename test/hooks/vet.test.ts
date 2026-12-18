@@ -86,7 +86,7 @@ test("vet lists the nine gates with fmt first and deslop last", () => {
   expect(rows[8]?.slice(1)).toEqual(["bun", "run", "deslop"]);
 });
 
-test("help and unknown arguments do not run gates", async () => {
+async function noGateRun(argv: string[]) {
   let calls = 0;
   const run = async () => {
     calls += 1;
@@ -94,16 +94,42 @@ test("help and unknown arguments do not run gates", async () => {
   };
   const out: string[] = [];
   const err: string[] = [];
-  expect(await runMain(["bun", "vet.ts", "--help"], run, push(out), push(err))).toBe(0);
-  expect(await runMain(["bun", "vet.ts", "-h"], run, push(out), push(err))).toBe(0);
-  expect(out.join("")).toContain("bun run vet");
-  expect(out.join("")).toContain("--quiet");
-  expect(calls).toBe(0);
-  expect(await runMain(["bun", "vet.ts", "--nope"], run, push(out), push(err))).toBe(2);
-  expect(await runMain(["bun", "vet.ts", "--quiet", "--extra"], run, push(out), push(err))).toBe(2);
-  expect(err.join("")).toContain("unknown argument --nope");
-  expect(err.join("")).toContain("unknown argument --extra");
-  expect(calls).toBe(0);
+  const code = await runMain(argv, run, push(out), push(err));
+  return { code, out: out.join(""), err: err.join(""), calls };
+}
+
+test("--help prints usage without running gates", async () => {
+  expect(await noGateRun(["bun", "vet.ts", "--help"])).toEqual({
+    code: 0,
+    out: expect.stringContaining("bun run vet"),
+    err: "",
+    calls: 0,
+  });
+});
+
+test("-h prints the quiet flag without running gates", async () => {
+  expect(await noGateRun(["bun", "vet.ts", "-h"])).toEqual({
+    code: 0,
+    out: expect.stringContaining("--quiet"),
+    err: "",
+    calls: 0,
+  });
+});
+
+test("an unknown argument is rejected without running gates", async () => {
+  expect(await noGateRun(["bun", "vet.ts", "--nope"])).toEqual({
+    code: 2,
+    out: "",
+    err: "vet: unknown argument --nope\n",
+    calls: 0,
+  });
+});
+
+test("an unknown argument after a known one is rejected", async () => {
+  const result = await noGateRun(["bun", "vet.ts", "--quiet", "--extra"]);
+  expect(result.code).toBe(2);
+  expect(result.err).toContain("unknown argument --extra");
+  expect(result.calls).toBe(0);
 });
 
 test("preflight rejects a bun subcommand that is not a built-in", () => {
@@ -135,7 +161,7 @@ test("quiet and the default both run every gate", async () => {
   expect(seen[0]).toBe("fmt");
   seen.length = 0;
   err.length = 0;
-  expect(await runVet(false, run, push([]), push(err))).toBe(0);
+  expect(await runVet(false, run, push([]), push(err), { CI: "1" })).toBe(0);
   expect(err[0]).toBe("vet: running 9 checks\n");
   expect(err.at(-1)).toMatch(/^vet: 9\/9 checks passed \(\d+ms\)\n$/);
   expect(new Set(seen)).toEqual(new Set(labels));
@@ -168,19 +194,34 @@ test("recursive invocation is rejected before a check runs", () => {
   );
 });
 
-test("a gate plan accepts independent work with a dependency and rejects bad graphs", () => {
+test("an empty gate plan is valid", () => {
   expect(validateStepGraph([]).ok).toBe(true);
+});
+
+test("a dependency on an existing step is valid", () => {
   expect(validateStepGraph([gateStep("test"), gateStep("coverage", { after: ["test"] })]).ok).toBe(
     true,
   );
+});
+
+test("a duplicate step id is rejected", () => {
   expect(validateStepGraph([gateStep("same"), gateStep("same")]).error).toBe(
     'duplicate step id "same"',
   );
+});
+
+test("a dependency on a missing step is rejected", () => {
   expect(validateStepGraph([gateStep("coverage", { after: ["missing"] })]).ok).toBe(false);
+});
+
+test("a concurrent step cannot depend on a prepared step", () => {
   expect(
     validateStepGraph([gateStep("fix", { kind: "prepare" }), gateStep("check", { after: ["fix"] })])
       .ok,
   ).toBe(false);
+});
+
+test("a dependency cycle is rejected", () => {
   expect(
     validateStepGraph([gateStep("a", { after: ["b"] }), gateStep("b", { after: ["a"] })]).ok,
   ).toBe(false);
@@ -445,40 +486,56 @@ test("quiet mode stays silent on success and preserves both output streams on fa
   reporter.dispose();
 });
 
-test("the gate runner handles invalid plans, aborts, and thrown steps", async () => {
-  const invalid = await runGate([gateStep("a"), gateStep("a")]);
-  expect(invalid.reason).toBe("invalid-plan");
-  expect(invalid.exitCode).toBe(EXIT_CODES.invalidPlan);
+test("an invalid gate plan is rejected", async () => {
+  const outcome = await runGate([gateStep("a"), gateStep("a")]);
+  expect(outcome.reason).toBe("invalid-plan");
+  expect(outcome.exitCode).toBe(EXIT_CODES.invalidPlan);
+});
 
+test("an aborted signal stops the gate runner", async () => {
   const controller = new AbortController();
   controller.abort();
-  const aborted = await runGate([gateStep("never")], { signal: controller.signal });
-  expect(aborted.reason).toBe("aborted");
-  expect(aborted.exitCode).toBe(EXIT_CODES.aborted);
+  const outcome = await runGate([gateStep("never")], { signal: controller.signal });
+  expect(outcome.reason).toBe("aborted");
+  expect(outcome.exitCode).toBe(EXIT_CODES.aborted);
+});
 
-  const thrown = await runGate([
+test("a thrown step becomes an unexpected failure", async () => {
+  const outcome = await runGate([
     gateStep("boom", {
       run: async () => {
         throw new Error("boom");
       },
     }),
   ]);
-  expect(thrown.reason).toBe("step-failed");
-  expect(thrown.failures[0]?.exitCode).toBe(EXIT_CODES.unexpectedError);
+  expect(outcome.reason).toBe("step-failed");
+  expect(outcome.failures[0]?.exitCode).toBe(EXIT_CODES.unexpectedError);
 });
 
-test("stream capture handles empty streams, timeouts, and reader errors", async () => {
-  expect((await new StreamCapture(null).wait(null)).text).toBe("");
-  expect((await new StreamCapture(1).wait(10)).ok).toBe(true);
+test("a null stream captures empty text", async () => {
+  expect(await new StreamCapture(null).wait(null)).toMatchObject({ ok: true, text: "" });
+});
+
+test("a numeric stream captures empty text", async () => {
+  expect(await new StreamCapture(1).wait(10)).toMatchObject({ ok: true, text: "" });
+});
+
+test("a closed stream captures its text", async () => {
   const text = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode("hello"));
       controller.close();
     },
   });
-  expect((await new StreamCapture(text).wait(null)).text).toBe("hello");
+  expect(await new StreamCapture(text).wait(null)).toMatchObject({ ok: true, text: "hello" });
+});
+
+test("a pending stream times out with empty text", async () => {
   const pending = new ReadableStream<Uint8Array>({ cancel: () => {} });
-  expect((await new StreamCapture(pending).wait(5)).text).toBe("");
+  expect(await new StreamCapture(pending).wait(5)).toMatchObject({ ok: true, text: "" });
+});
+
+test("a failing reader is reported as an error", async () => {
   const broken = new ReadableStream<Uint8Array>({
     pull() {
       throw new Error("read failed");
