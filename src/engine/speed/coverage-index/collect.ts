@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { BaselineFailedError, SpawnError } from "../../io/baseline.ts";
-import { runTestCommandAsync } from "../../run/runner.ts";
+import { runTest } from "../../run/runner.ts";
 import { coverageArgv } from "../bun-args.ts";
 import { MemoryGate } from "../budget/budget.ts";
 import { createSandbox, type ProjectSandbox } from "../sandbox.ts";
@@ -109,7 +109,12 @@ async function coverFile(
   const argv = coverageArgv(command, testFile);
   let run;
   try {
-    run = await runTestCommandAsync(argv, COVERAGE_TIMEOUT_MS, { cwd: box.root });
+    run = await runTest({
+      command: argv,
+      timeoutMs: COVERAGE_TIMEOUT_MS,
+      cwd: box.root,
+      bail: false,
+    });
   } catch (cause) {
     throw new SpawnError({ command: argv, cause });
   }

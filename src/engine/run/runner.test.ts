@@ -4,10 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   isMissingProcess,
+  killActiveProcesses,
   killProcessGroup,
+  runTest,
   runTestCommand,
   runTestCommandAsync,
 } from "./runner.ts";
+import { bailCommand } from "../speed/bun-args.ts";
 
 describe("runTestCommand", () => {
   test("a successful command exits 0", () => {
@@ -62,6 +65,58 @@ describe("runTestCommandAsync", () => {
     const died = waitUntilDead(pid, 100);
     if (isAlive(pid)) process.kill(pid, "SIGKILL");
     expect(died).toBe(true);
+  });
+});
+
+describe("bailCommand", () => {
+  test("injects bail and keeps caller flags and positionals", () => {
+    expect(bailCommand(["bun", "test", "--timeout", "5000", "src/a.test.ts"])).toEqual([
+      "bun",
+      "test",
+      "--bail=1",
+      "--timeout",
+      "5000",
+      "src/a.test.ts",
+    ]);
+  });
+
+  test("replaces a paired bail flag", () => {
+    expect(bailCommand(["bun", "test", "--bail", "3", "src"])).toEqual([
+      "bun",
+      "test",
+      "--bail=1",
+      "src",
+    ]);
+  });
+
+  test("leaves non-bun commands alone", () => {
+    expect(bailCommand(["sh", "-c", "echo hi"])).toEqual(["sh", "-c", "echo hi"]);
+  });
+});
+
+describe("runTest", () => {
+  test("killActiveProcesses stops a live process group", async () => {
+    const marker = join(tmpdir(), `mutate4ts-active-${process.pid}.txt`);
+    const promise = runTest({
+      command: ["sh", "-c", `sleep 30 & echo $! > ${marker}; wait`],
+      timeoutMs: 5000,
+      cwd: tmpdir(),
+    });
+    let child = 0;
+    for (let i = 0; i < 100; i++) {
+      try {
+        child = Number(readFileSync(marker, "utf8"));
+        break;
+      } catch {
+        await Bun.sleep(10);
+      }
+    }
+    expect(child).toBeGreaterThan(0);
+    killActiveProcesses();
+    const result = await promise;
+    expect(result.timedOut).toBe(false);
+    expect(result.exitCode).not.toBe(0);
+    expect(waitUntilDead(child, 200)).toBe(true);
   });
 });
 

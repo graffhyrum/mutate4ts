@@ -14,7 +14,7 @@ import { hashContent, loadResultCache, type ResultCache } from "../speed/cache.t
 import type { CoverageIndex } from "../speed/coverage-index/index.ts";
 import { createSandbox, type ProjectSandbox } from "../speed/sandbox.ts";
 import { buildPlan, restoreFile, writeMutant } from "../speed/work.ts";
-import { runTestCommandAsync } from "./runner.ts";
+import { runTest } from "./runner.ts";
 import { computeTimeoutMs } from "./timeout.ts";
 
 export type Plan = {
@@ -210,7 +210,7 @@ async function classifyWritten(
 ): Promise<MutationResult> {
   const started = performance.now();
   try {
-    const run = await runTestCommandAsync(command, timeoutMs, { cwd: worker.root });
+    const run = await runTest({ command, timeoutMs, cwd: worker.root });
     opts.gate?.observe(run.peakRssKb);
     const testOutput = [run.stdout, run.stderr]
       .filter((part) => part.length > 0)
@@ -256,7 +256,7 @@ async function confirmFullSuite(
   if (sourceBunfig === null || relaxed === null || sourceBunfig === relaxed) return null;
   await Bun.write(sandboxBunfigPath, sourceBunfig);
   try {
-    const run = await runTestCommandAsync(opts.testCommand, timeoutMs, { cwd: worker.root });
+    const run = await runTest({ command: opts.testCommand, timeoutMs, cwd: worker.root });
     opts.gate?.observe(run.peakRssKb);
     const testOutput = [run.stdout, run.stderr]
       .filter((part) => part.length > 0)

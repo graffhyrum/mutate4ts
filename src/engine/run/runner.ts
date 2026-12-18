@@ -1,4 +1,14 @@
+import { bailCommand } from "../speed/bun-args.ts";
 import { processRssKb } from "../speed/budget/budget.ts";
+
+const activePids = new Set<number>();
+
+export type TestRunSpec = {
+  readonly command: readonly string[];
+  readonly cwd: string;
+  readonly timeoutMs: number;
+  readonly bail?: boolean;
+};
 
 export class RunResult {
   readonly #exitCode: number;
@@ -57,17 +67,30 @@ function runTestCommand(
   );
 }
 
+export async function runTest(spec: TestRunSpec): Promise<RunResult> {
+  return runTestCommandAsync(spec.command, spec.timeoutMs, {
+    cwd: spec.cwd,
+    bail: spec.bail,
+  });
+}
+
+export function killActiveProcesses(): void {
+  for (const pid of activePids) killProcessGroup(pid);
+}
+
 export async function runTestCommandAsync(
   command: readonly string[],
   timeoutMs: number,
-  opts: { readonly cwd?: string } = {},
+  opts: { readonly cwd?: string; readonly bail?: boolean } = {},
 ): Promise<RunResult> {
-  const proc = Bun.spawn([...command], {
+  const argv = opts.bail === false ? command : bailCommand(command);
+  const proc = Bun.spawn([...argv], {
     cwd: opts.cwd,
     detached: true,
     stdout: "pipe",
     stderr: "pipe",
   });
+  activePids.add(proc.pid);
   let timedOut = false;
   let peakRssKb = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,7 +98,7 @@ export async function runTestCommandAsync(
     void processRssKb(proc.pid).then((kb) => {
       peakRssKb = Math.max(peakRssKb, kb);
     });
-  }, 50);
+  }, 25);
   const expired = new Promise<void>((resolve) => {
     timer = setTimeout(() => {
       timedOut = true;
@@ -87,6 +110,7 @@ export async function runTestCommandAsync(
     await Promise.race([proc.exited.then(() => undefined), expired]);
   } finally {
     clearInterval(sampler);
+    activePids.delete(proc.pid);
     if (timer !== undefined) clearTimeout(timer);
   }
   if (timedOut) await Promise.allSettled([proc.exited]);

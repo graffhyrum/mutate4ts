@@ -27,6 +27,26 @@ export function selectedTestCommand(
   return [command[0] ?? "bun", "test", "--bail=1", ...flags, ...testFiles];
 }
 
+export function bailCommand(command: readonly string[]): readonly string[] {
+  if (command[1] !== "test") return command;
+  const args = command.slice(2);
+  const kept: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const token = args[index] ?? "";
+    const paired = pairedValue(args, index);
+    if (flagName(token) === "--bail") {
+      index += paired === undefined ? 0 : 1;
+      continue;
+    }
+    kept.push(token);
+    if (paired !== undefined) {
+      kept.push(paired);
+      index += 1;
+    }
+  }
+  return [command[0] ?? "bun", "test", "--bail=1", ...kept];
+}
+
 export function coverageArgv(command: readonly string[], testFile: string): readonly string[] {
   const flags = flagsExcept(command.slice(2), isDroppedCoverageFlag);
   return [
