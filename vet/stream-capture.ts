@@ -88,8 +88,10 @@ function waitWithTimeout({
       resolve(result);
     };
     timer = setTimeout(() => {
-      void reader.cancel().catch(() => undefined);
-      finish(StreamCaptureResult.okResult(parts.join("")));
+      void reader.cancel().then(
+        () => finish(StreamCaptureResult.okResult(parts.join(""))),
+        (error: unknown) => finish(StreamCaptureResult.errorResult(parts.join(""), error)),
+      );
     }, timeoutMs);
     void finished.then(finish);
   });
