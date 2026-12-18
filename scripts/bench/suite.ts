@@ -2,7 +2,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { makeFixture } from "./fixture.ts";
+import { makeFixture, sourceKeys } from "./fixture.ts";
 import { measureRun, type MeasureReport, type Outcome } from "./measure.ts";
 
 type Side = {
@@ -27,7 +27,7 @@ type Summary = {
   readonly exitCodes: readonly number[];
 };
 
-const HELP = `Usage: bun scripts/bench/suite.ts --base <dir> --new <dir> --out <dir> [--target <dir>] [--tests <n>] [--concurrency <n>] [--repeat <n>] [--file <path>]`;
+const HELP = `Usage: bun scripts/bench/suite.ts --base <dir> --new <dir> --out <dir> [--target <dir>] [--tests <n>] [--sources <n>] [--concurrency <n>] [--repeat <n>] [--file <path>]`;
 
 async function main(): Promise<void> {
   const parsed = parseArgs({
@@ -38,6 +38,7 @@ async function main(): Promise<void> {
       out: { type: "string" },
       target: { type: "string" },
       tests: { type: "string" },
+      sources: { type: "string" },
       concurrency: { type: "string" },
       repeat: { type: "string" },
       file: { type: "string", multiple: true },
@@ -56,15 +57,16 @@ async function main(): Promise<void> {
   }
   const target = v.target ?? join(v.out, "target");
   const testCount = v.tests === undefined ? 12 : Number(v.tests);
+  const sourceCount = v.sources === undefined ? 1 : Number(v.sources);
   const concurrency = v.concurrency === undefined ? 4 : Number(v.concurrency);
   const repeat = v.repeat === undefined ? 5 : Number(v.repeat);
-  if (![testCount, concurrency, repeat].every((n) => Number.isInteger(n) && n >= 1)) {
+  if (![testCount, sourceCount, concurrency, repeat].every((n) => Number.isInteger(n) && n >= 1)) {
     console.error("--tests, --concurrency and --repeat must be positive integers");
     process.exit(2);
   }
   await mkdir(v.out, { recursive: true });
-  const generated = await makeFixture(target, testCount);
-  const files = v.file ?? ["src/lib.ts"];
+  const generated = await makeFixture(target, testCount, sourceCount);
+  const files = v.file ?? sourceKeys(sourceCount);
   const reports: MeasureReport[] = [];
   for (let iteration = 0; iteration < repeat; iteration++) {
     const coldBase: Side = { name: "base", engine: v.base, noCache: true };
@@ -103,7 +105,7 @@ async function main(): Promise<void> {
     join(v.out, "report.json"),
     JSON.stringify({ files, generated, summaries }, null, 2),
   );
-  const markdown = render(summaries, { concurrency, repeat, testCount });
+  const markdown = render(summaries, { concurrency, repeat, testCount, sourceCount });
   await Bun.write(join(v.out, "report.md"), markdown);
   console.log(markdown);
 }
@@ -155,12 +157,12 @@ function summarize(
 
 function render(
   summaries: readonly Summary[],
-  cfg: { concurrency: number; repeat: number; testCount: number },
+  cfg: { concurrency: number; repeat: number; testCount: number; sourceCount: number },
 ): string {
   const lines = [
     `## Mutation run benchmark`,
     "",
-    `concurrency=${cfg.concurrency} repeat=${cfg.repeat} testFiles=${cfg.testCount}`,
+    `concurrency=${cfg.concurrency} repeat=${cfg.repeat} testFiles=${cfg.testCount} sourceFiles=${cfg.sourceCount}`,
     "",
     "| Side | Runs | Median | Range | Peak RSS | Peak procs | Min available | Exit | Killed | Survived | Mismatches | Tree changes | In-place writes |",
     "| ---- | ---- | ------ | ----- | -------- | ---------- | ------------- | ---- | ------ | -------- | ---------- | ------------ | -------------- |",
