@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
 import { type } from "arktype";
 import { join } from "node:path";
 
@@ -18,18 +18,24 @@ const PackReport = type({
 
 const JsonText = type("string.json.parse");
 
-test("the packed package stays within the publish size budget", async () => {
+let report: typeof PackReport.infer;
+let bundle = "";
+
+beforeAll(async () => {
   const root = join(import.meta.dir, "..");
   await removeDist(root);
   expect(await exitCode(root, ["bun", "run", "build"])).toBe(0);
-  const report = await packed(root);
+  report = await packed(root);
+  bundle = await Bun.file(join(root, "dist/index.js")).text();
+});
+
+test("the packed package stays within the publish size budget", () => {
   expect(report.unpackedSize).toBeLessThan(maxUnpackedBytes);
   const dist = report.files.filter(isDistFile);
   expect(dist.length).toBeGreaterThan(0);
   expect(dist.some(isMainBundle)).toBe(true);
   for (const file of dist) expect(file.size).toBeLessThan(maxDistFileBytes);
   expect(report.files.some(isBanner)).toBe(false);
-  const bundle = await Bun.file(join(root, "dist/index.js")).text();
   expect(importsPackage(bundle, "effect")).toBe(true);
   expect(importsPackage(bundle, "typescript")).toBe(true);
 });

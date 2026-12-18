@@ -28,8 +28,13 @@ export async function readPathLines(
   return paths;
 }
 
-export async function readRenamePairs(source: string, label: string): Promise<RenamePair[]> {
-  const text = source === "-" ? await readStdinUtf8() : await readFileUtf8(source, label);
+export async function readRenamePairs(
+  source: string,
+  label: string,
+  readerFactory?: () => StdinReader,
+): Promise<RenamePair[]> {
+  const text =
+    source === "-" ? await readStdinUtf8(readerFactory) : await readFileUtf8(source, label);
   if (text.startsWith(UTF8_BOM)) {
     throw new UsageError(`${label}: UTF-8 BOM is not allowed`);
   }
@@ -74,7 +79,7 @@ export async function readStdinUtf8(
     buf.set(chunk, offset);
     offset += chunk.length;
   }
-  return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buf);
 }
 
 import { promises as fs } from "node:fs";

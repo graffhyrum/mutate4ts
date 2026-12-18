@@ -46,13 +46,24 @@ describe("runTestCommand", () => {
 
 describe("runTestCommandAsync", () => {
   test("two commands run in parallel", async () => {
-    const started = performance.now();
-    const results = await Promise.all([
-      runTestCommandAsync(["sleep", "0.1"], 5000),
-      runTestCommandAsync(["sleep", "0.1"], 5000),
-    ]);
-    expect(results.map((result) => result.exitCode)).toEqual([0, 0]);
-    expect(performance.now() - started).toBeLessThan(200);
+    const dir = mkdtempSync(join(tmpdir(), "m4t-parallel-"));
+    const first = join(dir, "first");
+    const second = join(dir, "second");
+    try {
+      const results = await Promise.all([
+        runTestCommandAsync(
+          ["sh", "-c", `touch ${first}; while [ ! -f ${second} ]; do sleep 0.01; done`],
+          5000,
+        ),
+        runTestCommandAsync(
+          ["sh", "-c", `touch ${second}; while [ ! -f ${first} ]; do sleep 0.01; done`],
+          5000,
+        ),
+      ]);
+      expect(results.map((result) => result.exitCode)).toEqual([0, 0]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("a timeout kills the command's child processes", async () => {
@@ -169,17 +180,12 @@ describe("process group cleanup", () => {
   });
 
   test("killProcessGroup ignores a missing group and propagates other failures", () => {
-    const original = process.kill;
-    try {
-      process.kill = () => true;
-      killProcessGroup(42);
-      process.kill = () => {
+    expect(() => killProcessGroup(42, () => true)).not.toThrow();
+    expect(() =>
+      killProcessGroup(42, () => {
         throw new Error("denied");
-      };
-      expect(() => killProcessGroup(42)).toThrow("denied");
-    } finally {
-      process.kill = original;
-    }
+      }),
+    ).toThrow("denied");
   });
 });
 

@@ -2,12 +2,12 @@
 import { Effect, Exit } from "effect";
 import {
   parseCliOptions,
-  exitWithJsonError,
-  exitWithUsage,
+  reportCliError,
   validateCliContract,
   type ParsedCli,
 } from "../options.ts";
 import { UsageError } from "../../file-contract/paths/path-key.ts";
+import { CliExit } from "../exit.ts";
 import {
   assertBaselineAbsent,
   assertBaselinePresent,
@@ -48,29 +48,38 @@ import {
 } from "../../engine/score/count.ts";
 import { reportExitCode, type QualityReport } from "../../file-contract/report/types.ts";
 
-export async function runFromArgv(argv: readonly string[]): Promise<void> {
-  const opts = parseCliOptions(argv);
-  await runParsed(opts);
+export async function runFromArgv(
+  argv: readonly string[],
+  run: (opts: ParsedCli) => Promise<number> = runMain,
+): Promise<number> {
+  let opts: ParsedCli;
+  try {
+    opts = parseCliOptions(argv);
+  } catch (err) {
+    if (err instanceof CliExit) return err.code;
+    throw err;
+  }
+  return runParsed(opts, run);
 }
 
-export async function main(): Promise<void> {
-  const opts = parseCliOptions(Bun.argv);
-  await runParsed(opts);
-}
-
-async function runParsed(opts: ParsedCli): Promise<void> {
+export async function runParsed(
+  opts: ParsedCli,
+  run: (opts: ParsedCli) => Promise<number> = runMain,
+): Promise<number> {
   try {
     validateCliContract(opts);
-    await runMain(opts);
+    return await run(opts);
   } catch (err) {
     const message =
       err instanceof UsageError ? err.message : err instanceof Error ? err.message : String(err);
-    if (opts.report === "json") exitWithJsonError(message);
-    exitWithUsage(message);
+    return reportCliError(message, opts.report === "json");
   }
 }
 
-export async function runMain(opts: ParsedCli): Promise<void> {
+export async function runMain(
+  opts: ParsedCli,
+  buildProgram: typeof buildMultiFileProgram = buildMultiFileProgram,
+): Promise<number> {
   let baseline = await readBaselineFile(opts.baselinePath);
   if (opts.seed) await assertBaselineAbsent(opts.baselinePath);
   if (opts.updateBaseline) assertBaselinePresent(baseline);
@@ -83,14 +92,11 @@ export async function runMain(opts: ParsedCli): Promise<void> {
   }
 
   if (opts.scan) {
-    await runScanMode(opts, selection.targetKeys);
-    return;
+    return runScanMode(opts, selection.targetKeys);
   }
 
   const controller = new AbortController();
-  const fiber = Effect.runFork(
-    buildMultiFileProgram(opts, selection.targetKeys, controller.signal),
-  );
+  const fiber = Effect.runFork(buildProgram(opts, selection.targetKeys, controller.signal));
   registerMutationInterrupt(fiber);
   const exit = await new Promise<Exit.Exit<AggregatedRun, unknown>>((resolve) => {
     fiber.addObserver((value) => resolve(value));
@@ -102,16 +108,10 @@ export async function runMain(opts: ParsedCli): Promise<void> {
     await drainMutationRuns();
     const { exitCode, message } = fatalOutcome(exit.cause);
     if (message !== null) console.error(message);
-    process.exit(exitCode);
+    return exitCode;
   }
 
-  await finishAfterMutations(
-    opts,
-    baseline,
-    selection.mode === "full",
-    exit.value,
-    selection.targetKeys,
-  );
+  return finalizeRun(opts, baseline, selection.mode === "full", exit.value, selection.targetKeys);
 }
 
 export function buildMultiFileProgram(
@@ -193,17 +193,6 @@ function mutateOneFile(
   });
 }
 
-async function finishAfterMutations(
-  opts: ParsedCli,
-  baseline: BaselineDocument | null,
-  isFullScan: boolean,
-  agg: AggregatedRun,
-  targetKeys: readonly string[],
-): Promise<void> {
-  const exitCode = await finalizeRun(opts, baseline, isFullScan, agg, targetKeys);
-  process.exit(exitCode);
-}
-
 export async function finalizeRun(
   opts: ParsedCli,
   baseline: BaselineDocument | null,
@@ -241,10 +230,10 @@ export async function finalizeRun(
   return reportExitCode(report);
 }
 
-export async function runScanMode(opts: ParsedCli, targetKeys: readonly string[]): Promise<void> {
+export async function runScanMode(opts: ParsedCli, targetKeys: readonly string[]): Promise<number> {
   if (targetKeys.length === 0) {
     console.log("No mutation sites found.");
-    return;
+    return 0;
   }
   let totalSites = 0;
   for (const key of targetKeys) {
@@ -252,7 +241,7 @@ export async function runScanMode(opts: ParsedCli, targetKeys: readonly string[]
     if (Exit.isFailure(exit)) {
       const { exitCode, message } = fatalOutcome(exit.cause);
       if (message !== null) console.error(message);
-      process.exit(exitCode);
+      return exitCode;
     }
     const sites = exit.value;
     totalSites += sites.length;
@@ -266,6 +255,7 @@ export async function runScanMode(opts: ParsedCli, targetKeys: readonly string[]
   if (targetKeys.length > 1) {
     console.log(`\nFound ${totalSites} mutation sites across ${targetKeys.length} files.`);
   }
+  return 0;
 }
 
 export { emitOutput, filterReportedViolations };

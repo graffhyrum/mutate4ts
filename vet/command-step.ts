@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { EXIT_CODES, StepOutcome, type InterruptSignal } from "./step-result.ts";
-import { StreamCapture } from "./stream-capture.ts";
+import { StreamCapture, type StreamCaptureResult } from "./stream-capture.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const ABORT_DRAIN_TIMEOUT_MS = 250;
@@ -13,6 +13,10 @@ export type CommandStepOptions = {
   readonly killTimeoutMs?: number | null;
   readonly env?: Record<string, string | undefined>;
   readonly live?: boolean;
+  readonly kill?: (pid: number, signal: string | number) => true;
+  readonly capture?: (stream: ReadableStream<Uint8Array> | number | null | undefined) => {
+    readonly wait: (timeoutMs: number | null) => Promise<StreamCaptureResult>;
+  };
 };
 
 type CommandSpawn =
@@ -83,8 +87,11 @@ async function captureCommand(
   options: CommandStepOptions,
 ): Promise<StepOutcome> {
   const watch = watchAbort(proc, options);
-  const stdoutCapture = new StreamCapture(proc.stdout);
-  const stderrCapture = new StreamCapture(proc.stderr);
+  const makeCapture =
+    options.capture ??
+    ((stream: ReadableStream<Uint8Array> | number | null | undefined) => new StreamCapture(stream));
+  const stdoutCapture = makeCapture(proc.stdout);
+  const stderrCapture = makeCapture(proc.stderr);
   try {
     const exitCode = await proc.exited;
     const aborted = watch.wasAborted();
@@ -105,12 +112,14 @@ function watchAbort(proc: ReturnType<typeof Bun.spawn>, options: CommandStepOpti
   let aborted = false;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
   let deadline = 0;
+  const kill =
+    options.kill ?? ((pid: number, signal: string | number) => process.kill(pid, signal));
   const onAbort = () => {
     aborted = true;
-    signalProcessGroup(proc, interruptSignal);
+    signalProcessGroup(proc, interruptSignal, kill);
     if (killTimeoutMs !== null) {
       deadline = Date.now() + killTimeoutMs;
-      killTimer = setTimeout(() => signalProcessGroup(proc, "SIGKILL"), killTimeoutMs);
+      killTimer = setTimeout(() => signalProcessGroup(proc, "SIGKILL", kill), killTimeoutMs);
     }
   };
   if (signal?.aborted) onAbort();
@@ -120,15 +129,18 @@ function watchAbort(proc: ReturnType<typeof Bun.spawn>, options: CommandStepOpti
     dispose: async () => {
       signal?.removeEventListener("abort", onAbort);
       if (killTimer === undefined) return;
-      while (processGroupAlive(proc.pid) && Date.now() < deadline) await Bun.sleep(10);
+      while (processGroupAlive(proc.pid, kill) && Date.now() < deadline) await Bun.sleep(10);
       clearTimeout(killTimer);
     },
   };
 }
 
-function processGroupAlive(pid: number): boolean {
+function processGroupAlive(
+  pid: number,
+  kill: (pid: number, signal: string | number) => true,
+): boolean {
   try {
-    process.kill(-pid, 0);
+    kill(-pid, 0);
     return true;
   } catch (error) {
     return !isMissingProcess(error);
@@ -140,8 +152,8 @@ function isMissingProcess(error: unknown): boolean {
 }
 
 async function collectCommandOutput(
-  stdoutCapture: StreamCapture,
-  stderrCapture: StreamCapture,
+  stdoutCapture: { readonly wait: (timeoutMs: number | null) => Promise<StreamCaptureResult> },
+  stderrCapture: { readonly wait: (timeoutMs: number | null) => Promise<StreamCaptureResult> },
   isAborted: () => boolean,
 ): Promise<CommandOutput> {
   const timeout = isAborted() ? ABORT_DRAIN_TIMEOUT_MS : null;
@@ -178,9 +190,10 @@ function commandOutcome(exitCode: number, output: CommandOutput, aborted: boolea
 function signalProcessGroup(
   proc: ReturnType<typeof Bun.spawn>,
   signal: InterruptSignal | "SIGKILL",
+  kill: (pid: number, signal: string | number) => true,
 ): void {
   try {
-    process.kill(-proc.pid, signal);
+    kill(-proc.pid, signal);
   } catch {
     proc.kill(signal);
   }

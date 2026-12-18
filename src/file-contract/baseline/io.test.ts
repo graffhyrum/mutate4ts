@@ -31,22 +31,8 @@ describe("file-contract baseline IO", () => {
 
   test("rejects baseline file with UTF-8 BOM", async () => {
     const path = join(dir, "bom-baseline.json");
-    writeFileSync(path, "{}", "utf8");
-    const originalFile = Bun.file;
-    Bun.file = ((input: string | URL | ArrayBuffer) => {
-      const resolved = String(input);
-      if (resolved.endsWith("bom-baseline.json")) {
-        return { text: async () => '\uFEFF{"version":1,"files":{}}' } as ReturnType<
-          typeof Bun.file
-        >;
-      }
-      return originalFile(resolved);
-    }) as typeof Bun.file;
-    try {
-      await expect(readBaselineFile(path)).rejects.toThrow("BOM");
-    } finally {
-      Bun.file = originalFile;
-    }
+    writeFileSync(path, '\uFEFF{"version":1,"files":{}}', "utf8");
+    await expect(readBaselineFile(path)).rejects.toThrow("BOM");
   });
 
   test("missing baseline file returns null", async () => {

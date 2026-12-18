@@ -1,4 +1,4 @@
-import { test, expect, describe, beforeAll, afterAll } from "bun:test";
+import { test, expect, describe, beforeAll, afterAll, spyOn } from "bun:test";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,17 +30,6 @@ function fakeResult(filePath: string, outcome: MutationOutcome) {
 }
 
 describe("cli-run helpers", () => {
-  let stdoutWrite: typeof process.stdout.write;
-
-  beforeAll(() => {
-    stdoutWrite = process.stdout.write;
-    process.stdout.write = (() => true) as never;
-  });
-
-  afterAll(() => {
-    process.stdout.write = stdoutWrite;
-  });
-
   test("filterReportedViolations keeps only selected keys", () => {
     const violations = new Map([
       ["a.ts", 1],
@@ -54,12 +43,8 @@ describe("cli-run helpers", () => {
 
   test("emitOutput writes json report", () => {
     const report = buildQualityReport(new Map([["a.ts", 0]]), null, 0);
-    let written = "";
-    const original = process.stdout.write;
-    process.stdout.write = ((chunk: string) => {
-      written += chunk;
-      return true;
-    }) as never;
+    const write = spyOn(process.stdout, "write");
+    let capturedWrite = "";
     try {
       emitOutput(
         {
@@ -69,9 +54,10 @@ describe("cli-run helpers", () => {
         createAggregatedRun(),
       );
     } finally {
-      process.stdout.write = original;
+      capturedWrite = write.mock.calls.map((call) => String(call[0])).join("");
+      write.mockRestore();
     }
-    expect(written).toContain("quality-report/v1");
+    expect(capturedWrite).toContain("quality-report/v1");
   });
 
   test("buildMultiFileProgram handles empty file list", async () => {
@@ -165,12 +151,8 @@ describe("cli-run helpers", () => {
       rmSync(join(dir, ".quality/mutate4ts-baseline.json"));
       const agg = createAggregatedRun();
       agg.violationsByFile.set("a.ts", 1);
-      let written = "";
-      const original = process.stdout.write;
-      process.stdout.write = ((chunk: string) => {
-        written += chunk;
-        return true;
-      }) as never;
+      const write = spyOn(process.stdout, "write");
+      const written = () => write.mock.calls.map((call) => String(call[0])).join("");
       try {
         const result = await finalizeRun(
           {
@@ -186,7 +168,7 @@ describe("cli-run helpers", () => {
         );
         expect(result).toBe(0);
         expect(readFileSync(".quality/mutate4ts-baseline.json", "utf8")).toContain('"a.ts": 1');
-        const report = JSON.parse(written) as {
+        const report = JSON.parse(written()) as {
           ok: boolean;
           exitCode: number;
           files: { status: string; baseline: number }[];
@@ -196,7 +178,7 @@ describe("cli-run helpers", () => {
         expect(report.files[0]?.status).toBe("ok");
         expect(report.files[0]?.baseline).toBe(1);
       } finally {
-        process.stdout.write = original;
+        write.mockRestore();
         process.chdir(cwd);
       }
     });
@@ -251,52 +233,61 @@ describe("cli-run helpers", () => {
     agg.perFileResults.set("a.ts", [fakeResult("a.ts", { status: "killed", exitCode: 0 })]);
     agg.perFileResults.set("b.ts", [fakeResult("b.ts", { status: "killed", exitCode: 0 })]);
     agg.perFileResults.set("empty.ts", []);
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       emitOutput({ report: "human" } as ParsedCli, buildQualityReport(new Map(), null, 0), agg);
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
     }
-    expect(logs.join("\n")).toContain("=== a.ts ===");
-    expect(logs.join("\n")).not.toContain("=== empty.ts ===");
+    expect(capturedLog).toContain("=== a.ts ===");
+    expect(capturedLog).not.toContain("=== empty.ts ===");
     const single = createAggregatedRun();
     single.perFileResults.set("only.ts", [
       fakeResult("only.ts", { status: "killed", exitCode: 0 }),
     ]);
-    const singleLogs: string[] = [];
-    console.log = (...args: unknown[]) => void singleLogs.push(args.join(" "));
+    const singleLog = spyOn(console, "log");
+    let capturedSingle = "";
     try {
       emitOutput({ report: "human" } as ParsedCli, buildQualityReport(new Map(), null, 0), single);
     } finally {
-      console.log = log;
+      capturedSingle = singleLog.mock.calls.map((args) => args.join(" ")).join("\n");
+      singleLog.mockRestore();
     }
-    expect(singleLogs.join("\n")).not.toContain("===");
+    expect(capturedSingle).not.toContain("===");
   });
 
   test("emitOutput prints multi-file reports in target order", () => {
     const agg = createAggregatedRun();
     agg.perFileResults.set("b.ts", [fakeResult("b.ts", { status: "killed", exitCode: 0 })]);
     agg.perFileResults.set("a.ts", [fakeResult("a.ts", { status: "killed", exitCode: 0 })]);
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       emitOutput({ report: "human" } as ParsedCli, buildQualityReport(new Map(), null, 0), agg, [
         "a.ts",
         "b.ts",
       ]);
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
     }
-    expect(logs.join("\n").match(/=== \w+\.ts ===/g)).toEqual(["=== a.ts ===", "=== b.ts ==="]);
+    expect(capturedLog.match(/=== \w+\.ts ===/g)).toEqual(["=== a.ts ===", "=== b.ts ==="]);
   });
 
   test("buildMultiFileProgram supports verbose human output", async () => {
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       await Effect.runPromise(
         buildMultiFileProgram(
@@ -311,15 +302,18 @@ describe("cli-run helpers", () => {
         ),
       );
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
     }
-    expect(logs.join("\n")).toContain("Mutation Score");
+    expect(capturedLog).toContain("Mutation Score");
   });
 
   test("verbose human output reports every file", async () => {
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       await Effect.runPromise(
         buildMultiFileProgram(
@@ -334,21 +328,18 @@ describe("cli-run helpers", () => {
         ),
       );
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
     }
-    expect(logs.join("\n")).toContain("Mutation Score");
+    expect(capturedLog).toContain("Mutation Score");
   });
 
   test("finalizeRun blocks baseline update when violations increase", async () => {
     const agg = createAggregatedRun();
     agg.violationsByFile.set("a.ts", 5);
     const baselinePath = join(tmpdir(), `m4t-block-${process.pid}.json`);
-    let written = "";
-    const original = process.stdout.write;
-    process.stdout.write = ((chunk: string | Uint8Array) => {
-      written += String(chunk);
-      return true;
-    }) as typeof process.stdout.write;
+    const write = spyOn(process.stdout, "write");
+    const written = () => write.mock.calls.map((call) => String(call[0])).join("");
     try {
       const result = await finalizeRun(
         {
@@ -363,11 +354,11 @@ describe("cli-run helpers", () => {
         ["a.ts"],
       );
       expect(result).toBe(1);
-      expect(written).toContain('"exitCode":1');
-      expect(written).toContain('"ok":false');
+      expect(written()).toContain('"exitCode":1');
+      expect(written()).toContain('"ok":false');
       expect(existsSync(baselinePath)).toBe(false);
     } finally {
-      process.stdout.write = original;
+      write.mockRestore();
     }
   });
 
@@ -391,9 +382,11 @@ describe("cli-run helpers", () => {
     const dir = mkdtempSync(join(tmpdir(), "m4t-one-site-"));
     const file = join(dir, "one.ts");
     writeFileSync(file, "export function ready(x: number): number {\n  return x;\n}\n");
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       await Effect.runPromise(
         buildMultiFileProgram(
@@ -408,19 +401,22 @@ describe("cli-run helpers", () => {
         ),
       );
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
       rmSync(dir, { recursive: true, force: true });
     }
-    const text = logs.join("\n");
+    const text = capturedLog;
     expect(text).toContain("Mutation Score");
     expect(text).toContain("[1/1] SURVIVED");
     expect(text).toMatch(/\[1\/1\] SURVIVED .*one\.ts/);
   });
 
   test("json output does not print the human report", async () => {
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       await Effect.runPromise(
         buildMultiFileProgram(
@@ -435,8 +431,9 @@ describe("cli-run helpers", () => {
         ),
       );
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
     }
-    expect(logs.join("\n")).toBe("");
+    expect(capturedLog).toBe("");
   });
 });

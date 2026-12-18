@@ -1,4 +1,4 @@
-import { test, expect, describe, spyOn } from "bun:test";
+import { test, expect, describe } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { utimes } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -778,7 +778,8 @@ describe("prepareMutationRun", () => {
 
   test("a bun test command collects coverage in the project root", async () => {
     const root = tinyTestProject();
-    const cwd = spyOn(process, "cwd").mockReturnValue(root);
+    const cwd = process.cwd();
+    process.chdir(root);
     try {
       const opts = parsedCli({
         testCommand: ["bun", "test", "a.test.ts"],
@@ -788,14 +789,15 @@ describe("prepareMutationRun", () => {
       expect(prepared[0]).toBe(0);
       expect(Object.keys(prepared[1]?.snapshot().lines() ?? {})).toContain("src/target.ts");
     } finally {
-      cwd.mockRestore();
+      process.chdir(cwd);
       rmSync(root, { recursive: true, force: true });
     }
   });
 
   test("a coverage failure is lifted into BaselineFailedError", async () => {
     const root = tinyTestProject();
-    const cwd = spyOn(process, "cwd").mockReturnValue(root);
+    const cwd = process.cwd();
+    process.chdir(root);
     try {
       const opts = parsedCli({
         testCommand: ["bun", "test", "does-not-exist.test.ts"],
@@ -804,7 +806,7 @@ describe("prepareMutationRun", () => {
       const failure = await Effect.runPromise(Effect.flip(prepareMutationRun(opts)));
       expect(failure._tag).toBe("BaselineFailedError");
     } finally {
-      cwd.mockRestore();
+      process.chdir(cwd);
       rmSync(root, { recursive: true, force: true });
     }
   });

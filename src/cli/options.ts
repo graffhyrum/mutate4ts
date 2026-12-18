@@ -1,6 +1,7 @@
 import { availableParallelism } from "node:os";
 import { normalizeBaselineKey, UsageError } from "../file-contract/paths/path-key.ts";
 import { USAGE } from "./usage.ts";
+import { CliExit } from "./exit.ts";
 
 export type ReportMode = "human" | "json";
 
@@ -126,7 +127,7 @@ export function parsedCli(overrides: Partial<ParsedInit> = {}): ParsedCli {
   return new ParsedCli({ ...PARSED_DEFAULTS, ...overrides });
 }
 
-function parseCliOptions(argv: readonly string[]): ParsedCli {
+export function parseCliOptions(argv: readonly string[]): ParsedCli {
   const raw = preprocessArgv(argv.slice(2));
   return resolveParsed(raw);
 }
@@ -258,18 +259,21 @@ function setLines(args: readonly string[], result: RawCli, i: number): number {
 
 function showHelp(): never {
   console.log(USAGE);
-  return process.exit(0);
+  throw new CliExit(0);
 }
 
 function exitWithUsage(message: string): never {
-  console.error(`Error: ${message}\n`);
-  console.error(USAGE);
-  return process.exit(2);
+  throw new CliExit(reportCliError(message, false));
 }
 
 export function exitWithJsonError(message: string): never {
-  console.error(`Error: ${message}`);
-  return process.exit(2);
+  throw new CliExit(reportCliError(message, true));
+}
+
+export function reportCliError(message: string, json: boolean): number {
+  console.error(json ? `Error: ${message}` : `Error: ${message}\n`);
+  if (!json) console.error(USAGE);
+  return 2;
 }
 
 export function validateCliContract(opts: ParsedCli): void {
@@ -288,4 +292,4 @@ export function validateCliContract(opts: ParsedCli): void {
   }
 }
 
-export { parseCliOptions, exitWithUsage, UsageError };
+export { exitWithUsage, UsageError };

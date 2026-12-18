@@ -19,7 +19,9 @@ export async function readBaselineFile(baselinePath: string): Promise<BaselineDo
   } catch {
     return null;
   }
-  const raw = await Bun.file(baselinePath).text();
+  const raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+    await Bun.file(baselinePath).arrayBuffer(),
+  );
   if (raw.startsWith("\uFEFF")) {
     throw new UsageError("baseline file: UTF-8 BOM is not allowed");
   }

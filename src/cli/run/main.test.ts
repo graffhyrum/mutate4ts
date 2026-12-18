@@ -6,33 +6,32 @@ import { Effect, Fiber } from "effect";
 import { FileError } from "../../engine/io/file-ops.ts";
 import * as baselineDoc from "../../file-contract/baseline/document.ts";
 import * as cliRun from "./run.ts";
-import { main, registerMutationInterrupt, runFromArgv, runMain, runScanMode } from "./run.ts";
+import { registerMutationInterrupt, runFromArgv, runMain, runScanMode } from "./run.ts";
+import { main } from "../../index.ts";
 import { parsedCli, type ParsedCli } from "../options.ts";
 import { scanFile } from "../../engine/run/scan.ts";
 
 describe("cli-run entrypoints", () => {
   test("runScanMode prints sites for one file", async () => {
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       await runScanMode({ lines: undefined } as ParsedCli, ["test/fixtures/sample.ts"]);
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
     }
-    expect(logs.join("\n")).toContain("mutation sites");
-    expect(logs.join("\n")).not.toContain("across");
+    expect(capturedLog).toContain("mutation sites");
+    expect(capturedLog).not.toContain("across");
   });
 
   test("runFromArgv requires baseline for update", async () => {
-    let code: number | undefined;
-    const exit = spyOn(process, "exit").mockImplementation(((c?: number) => {
-      code = c;
-      throw new Error("exit");
-    }) as never);
-    const error = spyOn(console, "error").mockImplementation(() => {});
-    await expect(
-      runFromArgv([
+    const error = spyOn(console, "error");
+    try {
+      const code = await runFromArgv([
         "bun",
         "mutate4ts",
         "--update-baseline",
@@ -40,37 +39,32 @@ describe("cli-run entrypoints", () => {
         "json",
         "--baseline",
         ".quality/does-not-exist-baseline.json",
-      ]),
-    ).rejects.toThrow("exit");
-    expect(code).toBe(2);
-    exit.mockRestore();
-    error.mockRestore();
+      ]);
+      expect(code).toBe(2);
+    } finally {
+      error.mockRestore();
+    }
   });
 
   test("runFromArgv rejects invalid seed usage", async () => {
-    let code: number | undefined;
-    const exit = spyOn(process, "exit").mockImplementation(((c?: number) => {
-      code = c;
-      throw new Error("exit");
-    }) as never);
-    const errors: string[] = [];
-    const error = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      errors.push(args.join(" "));
-    });
-    await expect(runFromArgv(["bun", "mutate4ts", "--seed", "--files", "a.ts"])).rejects.toThrow(
-      "exit",
-    );
-    expect(code).toBe(2);
-    expect(errors.join("\n")).toContain("--seed");
-    expect(errors.join("\n")).toContain("Usage:");
-    exit.mockRestore();
-    error.mockRestore();
+    const error = spyOn(console, "error");
+    const errors = () => error.mock.calls.map((args) => args.join(" "));
+    try {
+      const code = await runFromArgv(["bun", "mutate4ts", "--seed", "--files", "a.ts"]);
+      expect(code).toBe(2);
+      expect(errors().join("\n")).toContain("--seed");
+      expect(errors().join("\n")).toContain("Usage:");
+    } finally {
+      error.mockRestore();
+    }
   });
 
   test("runMain scan mode resolves scoped targets", async () => {
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       await runMain(
         parsedCli({
@@ -81,100 +75,78 @@ describe("cli-run entrypoints", () => {
         }),
       );
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
     }
-    expect(logs.join("\n")).toContain("mutation sites");
+    expect(capturedLog).toContain("mutation sites");
   });
 
   test("runMain completes scoped json mutation run", async () => {
-    let code: number | undefined;
-    const exit = spyOn(process, "exit").mockImplementation(((c?: number) => {
-      code = c;
-      throw new Error("exit");
-    }) as never);
-    const err = spyOn(console, "error").mockImplementation(() => {});
-    try {
-      await expect(
-        runMain(
-          parsedCli({
-            scan: false,
-            testCommand: ["bun", "-e", "process.exit(0)"],
-            lines: [2],
-            verbose: false,
-            timeoutFactor: 2,
-            filesFlags: ["test/fixtures/sample.ts"],
-            filesFrom: undefined,
-            renamesFrom: undefined,
-            report: "json",
-            baselinePath: ".quality/mutate4ts-baseline.json",
-            updateBaseline: false,
-            seed: false,
-            legacySourceFile: undefined,
-          }),
-        ),
-      ).rejects.toThrow("exit");
-      expect(code).toBe(1);
-    } finally {
-      exit.mockRestore();
-      err.mockRestore();
-    }
+    const code = await runMain(
+      parsedCli({
+        scan: false,
+        testCommand: ["bun", "-e", "process.exit(0)"],
+        lines: [2],
+        verbose: false,
+        timeoutFactor: 2,
+        filesFlags: ["test/fixtures/sample.ts"],
+        filesFrom: undefined,
+        renamesFrom: undefined,
+        report: "json",
+        baselinePath: ".quality/mutate4ts-baseline.json",
+        updateBaseline: false,
+        seed: false,
+        legacySourceFile: undefined,
+      }),
+    );
+    expect(code).toBe(1);
   });
 
-  test("runMain exits when mutation pipeline fails", async () => {
-    let code: number | undefined;
-    const exit = spyOn(process, "exit").mockImplementation(((c?: number) => {
-      code = c;
-      throw new Error("exit");
-    }) as never);
-    const errors: string[] = [];
-    const err = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      errors.push(args.join(" "));
-    });
-    const fail = spyOn(cliRun, "buildMultiFileProgram").mockReturnValue(
-      Effect.fail(new FileError({ path: "x.ts", cause: new Error("boom") })),
-    );
+  test("runMain returns a failing code when mutation pipeline fails", async () => {
+    const err = spyOn(console, "error");
+    const errors = () => err.mock.calls.map((args) => args.join(" "));
     try {
-      await expect(
-        runMain(
-          parsedCli({
-            scan: false,
-            testCommand: ["true"],
-            lines: [2],
-            verbose: false,
-            timeoutFactor: 2,
-            filesFlags: ["test/fixtures/sample.ts"],
-            filesFrom: undefined,
-            renamesFrom: undefined,
-            report: "human",
-            baselinePath: ".quality/mutate4ts-baseline.json",
-            updateBaseline: false,
-            seed: false,
-            legacySourceFile: undefined,
-          }),
-        ),
-      ).rejects.toThrow("exit");
+      const code = await runMain(
+        parsedCli({
+          scan: false,
+          testCommand: ["true"],
+          lines: [2],
+          verbose: false,
+          timeoutFactor: 2,
+          filesFlags: ["test/fixtures/sample.ts"],
+          filesFrom: undefined,
+          renamesFrom: undefined,
+          report: "human",
+          baselinePath: ".quality/mutate4ts-baseline.json",
+          updateBaseline: false,
+          seed: false,
+          legacySourceFile: undefined,
+        }),
+        () => Effect.fail(new FileError({ path: "x.ts", cause: new Error("boom") })),
+      );
       expect(code).toBeGreaterThan(0);
-      expect(errors.join("\n")).toContain("x.ts");
+      expect(errors().join("\n")).toContain("x.ts");
     } finally {
-      fail.mockRestore();
-      exit.mockRestore();
       err.mockRestore();
     }
   });
 
   test("runScanMode lists multiple fixture files", async () => {
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       await runScanMode(parsedCli({ lines: [2] }), [
         "test/fixtures/sample.ts",
         "test/fixtures/unary.ts",
       ]);
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
     }
-    const text = logs.join("\n");
+    const text = capturedLog;
     const sample = await Effect.runPromise(scanFile("test/fixtures/sample.ts", [2]));
     const unary = await Effect.runPromise(scanFile("test/fixtures/unary.ts", [2]));
     expect(text).toContain("sample.ts");
@@ -182,10 +154,18 @@ describe("cli-run entrypoints", () => {
   });
 
   test("main delegates to parsed argv handling", async () => {
-    const run = spyOn(cliRun, "runMain").mockResolvedValue(undefined);
-    await main();
-    expect(run).toHaveBeenCalled();
-    run.mockRestore();
+    const run = spyOn(cliRun, "runMain");
+    let code: number | undefined;
+    try {
+      await main(["bun", "mutate4ts", "--scan", "test/fixtures/sample.ts"], ((exitCode: number) => {
+        code = exitCode;
+        return undefined as never;
+      }) as never);
+      expect(run).toHaveBeenCalled();
+      expect(code).toBe(0);
+    } finally {
+      run.mockRestore();
+    }
   });
 
   test("runMain applies in-memory baseline renames", async () => {
@@ -228,48 +208,29 @@ describe("cli-run entrypoints", () => {
   });
 
   test("runFromArgv maps unexpected failures to json exit 2", async () => {
-    let code: number | undefined;
-    const exit = spyOn(process, "exit").mockImplementation(((c?: number) => {
-      code = c;
-      throw new Error("exit");
-    }) as never);
-    const errors: string[] = [];
-    const err = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      errors.push(args.join(" "));
-    });
-    const broken = spyOn(cliRun, "runMain").mockRejectedValueOnce(new Error("boom"));
+    const err = spyOn(console, "error");
+    const errors = () => err.mock.calls.map((args) => args.join(" "));
     try {
-      await expect(
-        runFromArgv(["bun", "mutate4ts", "--report", "json", "--files", "test/fixtures/sample.ts"]),
-      ).rejects.toThrow("exit");
+      const code = await runFromArgv(
+        ["bun", "mutate4ts", "--report", "json", "--files", "test/fixtures/sample.ts"],
+        () => Promise.reject(new Error("boom")),
+      );
       expect(code).toBe(2);
-      expect(errors.join("\n")).toContain("boom");
-      expect(errors.join("\n")).not.toContain("Usage:");
+      expect(errors().join("\n")).toContain("boom");
+      expect(errors().join("\n")).not.toContain("Usage:");
     } finally {
-      broken.mockRestore();
-      exit.mockRestore();
       err.mockRestore();
     }
   });
 
-  test("runScanMode exits when scan fails", async () => {
-    let code: number | undefined;
-    const exit = spyOn(process, "exit").mockImplementation(((c?: number) => {
-      code = c;
-      throw new Error("exit");
-    }) as never);
-    const errors: string[] = [];
-    const err = spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      errors.push(args.join(" "));
-    });
+  test("runScanMode returns a failing code when scan fails", async () => {
+    const err = spyOn(console, "error");
+    const errors = () => err.mock.calls.map((args) => args.join(" "));
     try {
-      await expect(runScanMode({ lines: undefined } as ParsedCli, ["nope.ts"])).rejects.toThrow(
-        "exit",
-      );
+      const code = await runScanMode({ lines: undefined } as ParsedCli, ["nope.ts"]);
       expect(code).toBeGreaterThan(0);
-      expect(errors.join("\n")).toContain("nope.ts");
+      expect(errors().join("\n")).toContain("nope.ts");
     } finally {
-      exit.mockRestore();
       err.mockRestore();
     }
   });
@@ -287,15 +248,18 @@ describe("cli-run entrypoints", () => {
   });
 
   test("runScanMode handles empty target list", async () => {
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       await runScanMode({ lines: undefined } as ParsedCli, []);
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
     }
-    expect(logs.join("\n")).toContain("No mutation sites");
+    expect(capturedLog).toContain("No mutation sites");
   });
 
   test("runScanMode names a file that has one site", async () => {
@@ -303,16 +267,19 @@ describe("cli-run entrypoints", () => {
     const body = "export function ready(x: number): number {\n  return x;\n}\n";
     writeFileSync(join(dir, "a.ts"), body);
     writeFileSync(join(dir, "b.ts"), body);
-    const logs: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    const log = spyOn(console, "log");
+    let capturedLog = "";
+    const captureLog = () => {
+      capturedLog = log.mock.calls.map((args) => args.join(" ")).join("\n");
+    };
     try {
       await runScanMode({ lines: undefined } as ParsedCli, [join(dir, "a.ts"), join(dir, "b.ts")]);
     } finally {
-      console.log = log;
+      captureLog();
+      log.mockRestore();
       rmSync(dir, { recursive: true, force: true });
     }
-    const text = logs.join("\n");
+    const text = capturedLog;
     expect(text).toContain("a.ts");
     expect(text).toContain("b.ts");
   });
@@ -378,27 +345,21 @@ describe("cli-run entrypoints", () => {
     );
     const cwd = process.cwd();
     process.chdir(dir);
-    const exit = spyOn(process, "exit").mockImplementation(((c?: number) => {
-      throw new Error(`exit ${c}`);
-    }) as never);
     try {
-      await expect(
-        runMain(
-          parsedCli({
-            updateBaseline: true,
-            filesFlags: ["src.ts"],
-            testCommand: ["true"],
-            report: "human",
-            baselinePath: ".quality/mutate4ts-baseline.json",
-          }),
-        ),
-      ).rejects.toThrow("exit");
+      await runMain(
+        parsedCli({
+          updateBaseline: true,
+          filesFlags: ["src.ts"],
+          testCommand: ["true"],
+          report: "human",
+          baselinePath: ".quality/mutate4ts-baseline.json",
+        }),
+      );
       const doc = JSON.parse(readFileSync(baselinePath, "utf8")) as {
         files: Record<string, number>;
       };
       expect(doc.files["gone.ts"]).toBe(1);
     } finally {
-      exit.mockRestore();
       process.chdir(cwd);
       rmSync(dir, { recursive: true, force: true });
     }

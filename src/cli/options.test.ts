@@ -1,5 +1,6 @@
 import { availableParallelism } from "node:os";
-import { test, expect, describe, spyOn, beforeEach, afterEach } from "bun:test";
+import { test, expect, describe, spyOn } from "bun:test";
+import { CliExit } from "./exit.ts";
 import { parseCliOptions, parsedCli, validateCliContract, exitWithJsonError } from "./options.ts";
 import { UsageError } from "../file-contract/paths/path-key.ts";
 
@@ -8,18 +9,6 @@ function argv(...args: string[]): string[] {
 }
 
 describe("parseCliOptions", () => {
-  let exit: ReturnType<typeof spyOn>;
-
-  beforeEach(() => {
-    exit = spyOn(process, "exit").mockImplementation(((code?: number) => {
-      throw new Error(`process.exit(${code})`);
-    }) as never);
-  });
-
-  afterEach(() => {
-    exit.mockRestore();
-  });
-
   test("parses positional sourceFile argument", () => {
     const opts = parseCliOptions(argv("src/index.ts"));
     expect(opts.legacySourceFile).toBe("src/index.ts");
@@ -226,35 +215,25 @@ describe("validateCliContract", () => {
 });
 
 describe("exit paths", () => {
-  class ExitSignal extends Error {
-    constructor(readonly code: number | undefined) {
-      super(`exit ${code}`);
-    }
-  }
-
-  function captureExit(run: () => unknown): { code: number | undefined; out: string; err: string } {
-    const logs: string[] = [];
-    const errors: string[] = [];
-    const exit = spyOn(process, "exit").mockImplementation(((code?: number) => {
-      throw new ExitSignal(code);
-    }) as never);
-    const log = spyOn(console, "log").mockImplementation(
-      (...a: unknown[]) => void logs.push(a.join(" ")),
-    );
-    const error = spyOn(console, "error").mockImplementation(
-      (...a: unknown[]) => void errors.push(a.join(" ")),
-    );
+  function captureExit(run: () => unknown): { code: number; out: string; err: string } {
+    const log = spyOn(console, "log");
+    const error = spyOn(console, "error");
+    let out = "";
+    let err = "";
+    let exit: CliExit | undefined;
     try {
       run();
-      throw new Error("expected process.exit to be called");
     } catch (e) {
-      if (!(e instanceof ExitSignal)) throw e;
-      return { code: e.code, out: logs.join("\n"), err: errors.join("\n") };
+      if (!(e instanceof CliExit)) throw e;
+      exit = e;
     } finally {
-      exit.mockRestore();
+      out = log.mock.calls.map((args) => args.join(" ")).join("\n");
+      err = error.mock.calls.map((args) => args.join(" ")).join("\n");
       log.mockRestore();
       error.mockRestore();
     }
+    if (exit === undefined) throw new Error("expected the CLI to request an exit");
+    return { code: exit.code, out, err };
   }
 
   test("--help prints usage and exits 0", () => {

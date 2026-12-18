@@ -2,13 +2,35 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": [
     "./node_modules/@interfere/landmines/configs/correctness.json",
-    //    "./node_modules/@interfere/landmines/configs/suspicious.json",
+    "./node_modules/@interfere/landmines/configs/suspicious.json",
     //    "./node_modules/@interfere/landmines/configs/restriction.json",
     //    "./node_modules/@interfere/landmines/configs/style.json",
     //    "./node_modules/@interfere/landmines/configs/pedantic.json",
   ],
   "categories": {},
   "rules": {
+    "landmines/no-cold-start-in-test": [
+      "error",
+      {
+        "allow": {
+          "test/acceptance.test.ts": 9,
+          "test/file-contract.test.ts": 17,
+          "test/hooks/pre-commit.test.ts": 5,
+          "test/hooks/setup-hooks.test.ts": 7,
+        },
+      },
+    ],
+    "landmines/no-fixed-sleep": [
+      "error",
+      {
+        "allow": {
+          "src/cli/run/main.test.ts": 2,
+          "src/engine/run/runner.test.ts": 1,
+          "test/hooks/capture.test.ts": 6,
+          "test/hooks/vet.test.ts": 1,
+        },
+      },
+    ],
     "no-restricted-properties": [
       "error",
       {

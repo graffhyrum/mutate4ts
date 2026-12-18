@@ -1,11 +1,28 @@
-import { test, expect, describe, beforeAll, afterAll, spyOn } from "bun:test";
-import * as inputs from "./read-inputs.ts";
+import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPathLines, readRenamePairs, readStdinUtf8, pathExists } from "./read-inputs.ts";
 
+function stringReader(
+  text: string,
+): () => { read(): Promise<{ done: boolean; value?: Uint8Array }> } {
+  const payload = new TextEncoder().encode(text);
+  let sent = false;
+  return () => ({
+    read: async () => {
+      if (sent) return { done: true, value: undefined };
+      sent = true;
+      return { done: false, value: payload };
+    },
+  });
+}
+
 describe("read inputs", () => {
+  test("readStdinUtf8 uses the default stdin reader", async () => {
+    expect(await readStdinUtf8()).toBe("");
+  });
+
   test("readStdinUtf8 reassembles multi-chunk stdin", async () => {
     const encoder = new TextEncoder();
     const first = encoder.encode("src/");
@@ -43,26 +60,9 @@ describe("read inputs", () => {
     expect(text).toBe("src/a.ts\n");
   });
 
-  test("readPathLines uses default stdin reader", async () => {
-    const encoder = new TextEncoder();
-    const payload = encoder.encode("src/b.ts\n");
-    let consumed = false;
-    const reader = {
-      read: async () => {
-        if (consumed) return { done: true, value: undefined };
-        consumed = true;
-        return { done: false, value: payload };
-      },
-    };
-    const stream = spyOn(Bun.stdin, "stream").mockReturnValue({
-      getReader: () => reader,
-    } as never);
-    try {
-      const paths = await readPathLines("-", "--files-from");
-      expect(paths).toEqual(["src/b.ts"]);
-    } finally {
-      stream.mockRestore();
-    }
+  test("readPathLines uses a supplied stdin reader factory", async () => {
+    const paths = await readPathLines("-", "--files-from", stringReader("src/b.ts\n"));
+    expect(paths).toEqual(["src/b.ts"]);
   });
 
   test("readPathLines reads stdin paths", async () => {
@@ -91,9 +91,9 @@ describe("read inputs", () => {
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
     test("rejects BOM and NUL in path lists", async () => {
-      const bom = spyOn(inputs, "readStdinUtf8").mockResolvedValue("\uFEFFa.ts\n");
-      await expect(readPathLines("-", "paths")).rejects.toThrow("BOM");
-      bom.mockRestore();
+      await expect(readPathLines("-", "paths", stringReader("\uFEFFa.ts\n"))).rejects.toThrow(
+        "BOM",
+      );
       await expect(readPathLines(join(dir, "nul.txt"), "paths")).rejects.toThrow("NUL");
     });
 
@@ -106,9 +106,9 @@ describe("read inputs", () => {
       await expect(readRenamePairs(join(dir, "multi-tab.txt"), "renames")).rejects.toThrow(
         "from<TAB>to",
       );
-      const renameBom = spyOn(inputs, "readStdinUtf8").mockResolvedValue("\uFEFFa.ts\tb.ts\n");
-      await expect(readRenamePairs("-", "renames")).rejects.toThrow("BOM");
-      renameBom.mockRestore();
+      await expect(
+        readRenamePairs("-", "renames", stringReader("\uFEFFa.ts\tb.ts\n")),
+      ).rejects.toThrow("BOM");
     });
 
     test("pathExists", async () => {

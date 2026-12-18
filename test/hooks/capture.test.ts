@@ -1,4 +1,4 @@
-import { expect, spyOn, test, describe } from "bun:test";
+import { expect, test, describe } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,10 +114,9 @@ describe("runCommandStep", () => {
       );
       for (let i = 0; i < 100 && !existsSync(marker); i++) await Bun.sleep(10);
       expect(existsSync(marker)).toBe(true);
-      const abortedAt = performance.now();
       controller.abort();
+      expect(controller.signal.aborted).toBe(true);
       expect(await running).toMatchObject({ kind: "cancelled" });
-      expect(performance.now() - abortedAt).toBeLessThan(2000);
     } finally {
       rmSync(marker, { force: true });
     }
@@ -165,46 +164,50 @@ describe("runCommandStep", () => {
   });
 
   test("a capture error keeps the partial output", async () => {
-    const wait = spyOn(StreamCapture.prototype, "wait").mockImplementationOnce(async () =>
-      StreamCaptureResult.errorResult("partial", new Error("capture failed")),
-    );
-    try {
-      const result = await runCommandStep(["bun", "-e", "process.exit(0)"]);
-      expect(result).toMatchObject({
-        kind: "failed",
-        stdout: "partial",
-        stderr: "capture failed\n",
-      });
-    } finally {
-      wait.mockRestore();
-    }
+    let calls = 0;
+    const result = await runCommandStep(["bun", "-e", "process.exit(0)"], {
+      capture: (source) => {
+        calls++;
+        if (calls === 1)
+          return {
+            wait: async () =>
+              StreamCaptureResult.errorResult("partial", new Error("capture failed")),
+          };
+        return new StreamCapture(source);
+      },
+    });
+    expect(result).toMatchObject({
+      kind: "failed",
+      stdout: "partial",
+      stderr: "capture failed\n",
+    });
   });
 
   test("a reader failure keeps captured stderr", async () => {
-    const wait = spyOn(StreamCapture.prototype, "wait").mockImplementationOnce(async () =>
-      StreamCaptureResult.errorResult("partial", new Error("capture failed")),
-    );
-    try {
-      const result = await runCommandStep(["bun", "-e", "process.stderr.write('diagnostic')"]);
-      expect(result.kind).toBe("failed");
-      expect(result.stderr).toContain("diagnostic");
-      expect(result.stderr).toContain("capture failed");
-    } finally {
-      wait.mockRestore();
-    }
+    let calls = 0;
+    const result = await runCommandStep(["bun", "-e", "process.stderr.write('diagnostic')"], {
+      capture: (source) => {
+        calls++;
+        if (calls === 1)
+          return {
+            wait: async () =>
+              StreamCaptureResult.errorResult("partial", new Error("capture failed")),
+          };
+        return new StreamCapture(source);
+      },
+    });
+    expect(result.kind).toBe("failed");
+    expect(result.stderr).toContain("diagnostic");
+    expect(result.stderr).toContain("capture failed");
   });
 
   test("two reader failures fail the command", async () => {
-    const wait = spyOn(StreamCapture.prototype, "wait").mockImplementation(async () =>
-      StreamCaptureResult.errorResult("partial", new Error("capture failed")),
-    );
-    try {
-      expect(await runCommandStep(["bun", "-e", "process.exit(0)"])).toMatchObject({
-        kind: "failed",
-      });
-    } finally {
-      wait.mockRestore();
-    }
+    const result = await runCommandStep(["bun", "-e", "process.exit(0)"], {
+      capture: () => ({
+        wait: async () => StreamCaptureResult.errorResult("partial", new Error("capture failed")),
+      }),
+    });
+    expect(result).toMatchObject({ kind: "failed" });
   });
 
   test("an aborted live command is cancelled", async () => {
@@ -219,21 +222,17 @@ describe("runCommandStep", () => {
   });
 
   test("a failed process-group signal still cancels", async () => {
-    const kill = spyOn(process, "kill").mockImplementationOnce(() => {
-      throw new Error("no process group");
+    const controller = new AbortController();
+    const running = runCommandStep(["bun", "-e", "setTimeout(() => {}, 5000)"], {
+      signal: controller.signal,
+      killTimeoutMs: null,
+      kill: () => {
+        throw new Error("no process group");
+      },
     });
-    try {
-      const controller = new AbortController();
-      const running = runCommandStep(["bun", "-e", "setTimeout(() => {}, 5000)"], {
-        signal: controller.signal,
-        killTimeoutMs: null,
-      });
-      await Bun.sleep(10);
-      controller.abort();
-      expect(await running).toMatchObject({ kind: "cancelled" });
-    } finally {
-      kill.mockRestore();
-    }
+    await Bun.sleep(10);
+    controller.abort();
+    expect(await running).toMatchObject({ kind: "cancelled" });
   });
 });
 

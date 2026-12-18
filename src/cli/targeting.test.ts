@@ -1,4 +1,4 @@
-import { test, expect, describe, beforeAll, afterAll, spyOn } from "bun:test";
+import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import * as readInputs from "../file-contract/paths/read-inputs.ts";
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -58,17 +58,15 @@ describe("resolveFileSelection", () => {
     }
   });
 
-  test("--files-from stdin lists paths", async () => {
+  test("--files-from a path list lists paths", async () => {
     const cwd = process.cwd();
     process.chdir(dir);
-    const lines = spyOn(readInputs, "readPathLines").mockResolvedValue(["src/a.ts"]);
+    writeFileSync(join(dir, "file-list.txt"), "src/a.ts\n");
     try {
-      const sel = await resolveFileSelection(baseOpts({ filesFrom: "-" }));
-      expect(lines).toHaveBeenCalledWith("-", "--files-from");
+      const sel = await resolveFileSelection(baseOpts({ filesFrom: "file-list.txt" }));
       expect(sel.mode).toBe("scoped");
       expect(sel.targetKeys).toEqual(["src/a.ts"]);
     } finally {
-      lines.mockRestore();
       process.chdir(cwd);
     }
   });

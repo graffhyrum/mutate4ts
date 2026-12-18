@@ -150,9 +150,12 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | und
   });
 }
 
-export function killProcessGroup(pid: number): void {
+export function killProcessGroup(
+  pid: number,
+  kill: (pid: number, signal: string) => true = (target, signal) => process.kill(target, signal),
+): void {
   try {
-    process.kill(-pid, "SIGKILL");
+    kill(-pid, "SIGKILL");
   } catch (err) {
     if (!isMissingProcess(err)) throw err;
   }
