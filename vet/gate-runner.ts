@@ -12,6 +12,7 @@ export type RunGateOptions = {
   readonly signal?: AbortSignal;
   readonly onEvent?: (event: GateEvent) => void;
   readonly nowNs?: () => number;
+  readonly observerErrors?: unknown[];
 };
 
 type PhaseContext = {
@@ -26,7 +27,14 @@ export function runGate(
   steps: readonly GateStep[],
   options: RunGateOptions = {},
 ): Promise<GateOutcome> {
-  const emit = options.onEvent ?? noopEvent;
+  const onEvent = options.onEvent ?? noopEvent;
+  const emit = (event: GateEvent): void => {
+    try {
+      onEvent(event);
+    } catch (error) {
+      options.observerErrors?.push(error);
+    }
+  };
   const nowNs = options.nowNs ?? defaultNowNs;
   const validation = validateStepGraph(steps);
   if (!validation.ok) return Promise.resolve(reportInvalidPlan(validation.error ?? "", emit));
@@ -190,16 +198,16 @@ async function runSingleStep(
 function recordStepResult(ctx: PhaseContext, result: StepReport | FailedStep): void {
   const report = toStepReport(result);
   ctx.reportsById.set(result.id, report);
-  ctx.emit(GateEvent.stepFinished(report));
   const failure = toFailedStep(result);
   if (failure !== undefined) ctx.failures.push(failure);
+  ctx.emit(GateEvent.stepFinished(report));
 }
 
 function markUnstartedSkipped(steps: readonly GateStep[], ctx: PhaseContext): void {
   for (const step of steps) {
     if (ctx.reportsById.has(step.id)) continue;
     ctx.reportsById.set(step.id, new StepReport(step.id, step.label, "skipped", 0));
-    ctx.emit(GateEvent.stepSkipped(step.id, step.label));
+    ctx.emit(GateEvent.stepSkipped(step));
   }
 }
 

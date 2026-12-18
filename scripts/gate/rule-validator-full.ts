@@ -1,6 +1,6 @@
 import { readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { capture } from "./capture.ts";
 
 const SKIP_DIRS = new Set([".git", ".quality", "build", "dist", "node_modules"]);
@@ -10,7 +10,13 @@ async function sourcePaths(): Promise<string[]> {
   const entries = await readdir(process.cwd(), { recursive: true, withFileTypes: true });
   return entries
     .filter((entry) => entry.isFile() && SOURCE_FILE.test(entry.name))
-    .map((entry) => (entry.parentPath === "." ? entry.name : `${entry.parentPath}/${entry.name}`))
+    .map((entry) => {
+      const parent =
+        entry.parentPath === "."
+          ? ""
+          : relative(process.cwd(), entry.parentPath).replaceAll("\\", "/");
+      return parent === "" ? entry.name : `${parent}/${entry.name}`;
+    })
     .filter((path) => !path.split("/").some((part) => SKIP_DIRS.has(part)))
     .sort();
 }

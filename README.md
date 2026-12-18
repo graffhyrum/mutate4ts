@@ -177,7 +177,7 @@ The reasoning behind each code is in [the mutation exit-code decision](docs/adr/
 
 `bun run vet` runs the nine repository checks: `fmt`, `audit`, `typecheck`, `lint`, `test:coverage`, `stepdown` (check mode), `rule-validator`, `crap4ts`, `deslop`. `fmt` runs first because it edits sources. `crap4ts` waits for `test:coverage` to write `coverage/lcov.info`. The other checks overlap; the first failure cancels checks still running and skips checks that never started.
 
-On a TTY, vet redraws one row per check with a status glyph and elapsed time. With `CI=1`, `NO_COLOR`, `TERM=dumb`, or `--quiet`, it prints one stream line per transition instead. `--quiet` stays silent on success and prints captured output only for a failing step. A failed step prints its rule, command, fix, and a rerun command, then vet exits with that step's code. The `audit` step runs `bun audit` and needs network access. Mutation testing is not a vet step; run it ad hoc with `bun run self-gate`, which runs `bun src/index.ts` from this checkout, not the copy installed from npm.
+On a TTY, vet redraws one row per check with a status glyph and elapsed time. With `CI=1` or `TERM=dumb`, it prints one stream line per transition instead. `--quiet` stays silent on success and prints captured output only for a failing step. `NO_COLOR` disables color without changing the display mode. A failed step prints its rule, command, fix, and a rerun command, then vet exits with that step's code. The `audit` step runs `bun audit` and needs network access. Mutation testing is not a vet step; run it ad hoc with `bun run self-gate`, which runs `bun src/index.ts` from this checkout, not the copy installed from npm.
 
 ## Troubleshooting
 
@@ -194,6 +194,7 @@ On a TTY, vet redraws one row per check with a status glyph and elapsed time. Wi
 - TypeScript-focused; the operator set is small and deliberate (four families).
 - With `bun test`, each mutant runs only the test files that cover its lines, in parallel worker copies. Mutants with no coverage are reported as survived and marked `(no coverage)`. Other test commands still run in full. Results and the coverage index are cached outside the repo, in `$XDG_CACHE_HOME/mutate4ts/<project hash>` (or `~/.cache/mutate4ts/<project hash>`); `--no-cache` forces a cold run. A mutation run writes nothing into the repo.
 - A `+` with a string or template operand is skipped to avoid meaningless mutations.
+- Test commands that call git, such as `bun test --changed`, fail in worker sandboxes because `.git` is not copied. Use a test command that does not depend on git.
 - Killed and timed-out mutations both map to 0; a timeout is treated as killed in the reported score.
 - Published to the public npm registry as `@graffhyrum/mutate4ts`.
 
@@ -215,7 +216,7 @@ On a TTY, vet redraws one row per check with a status glyph and elapsed time. Wi
 
 **What is a `(no coverage)` survivor?** A mutant on a line that no selected test executed. It is counted as survived without running tests, so it fails a gate the same way any other survivor does.
 
-**Why would I use `--no-cache`?** To force a cold run, for example in CI or before publishing. Saved results and the coverage index live in the OS cache directory outside the repo. Results are reused only when the source, covering tests, command, and timeout factor are unchanged; the coverage index is reused only while no project file has changed. Timeouts and errors are never cached.
+**Why would I use `--no-cache`?** To force a cold run, for example in CI or before publishing. Saved results and the coverage index live in the OS cache directory outside the repo. Results are reused only when the source, covering tests, command, and timeout factor are unchanged. The coverage index hashes project files with source, config, and data extensions (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.json`, `.toml`, `.yaml`, `.yml`, `.txt`, `.csv`, `.xml`) plus `.env` and `.env.*`. It excludes `node_modules`, `dist`, `coverage`, other hidden paths, and other extensions. Edits to excluded files do not invalidate it. Pass `--no-cache` to force recollection. Timeouts and errors are never cached.
 
 **How do I stop failing on survivors I already know about?** Seed `.quality/mutate4ts-baseline.json` (or pass `--baseline`); a count at or under the stored count does not fail. Errored mutations still exit 3.
 

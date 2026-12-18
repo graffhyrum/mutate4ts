@@ -1,5 +1,5 @@
 import { mkdir, readdir, rename } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { type } from "arktype";
 
@@ -25,6 +25,7 @@ export class ResultCache {
   readonly #path: string | null;
   readonly #entries: Map<string, StoredOutcome>;
   #dirty = false;
+  #version = 0;
 
   constructor(path: string | null, entries: Map<string, StoredOutcome>) {
     this.#path = path;
@@ -40,10 +41,12 @@ export class ResultCache {
     if (outcome.status === "error" || outcome.status === "timeout") return;
     this.#entries.set(key, outcome);
     this.#dirty = true;
+    this.#version += 1;
   }
 
   async flush(): Promise<void> {
     if (this.#path === null || !this.#dirty) return;
+    const version = this.#version;
     const path = this.#path;
     const body = JSON.stringify({
       version: CACHE_VERSION,
@@ -55,7 +58,7 @@ export class ResultCache {
       await Bun.write(tmp, body);
       await rename(tmp, path);
     });
-    this.#dirty = false;
+    if (this.#version === version) this.#dirty = false;
   }
 }
 
@@ -92,12 +95,15 @@ export function cacheDirectory(projectRoot: string): string {
   const root = resolve(projectRoot);
   const leaf = join("mutate4ts", hashContent(root));
   const base = process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache");
-  const chosen = join(base, leaf);
-  const absolute = resolve(chosen);
-  if (absolute === root || absolute.startsWith(`${root}${sep}`)) {
-    return join(homedir(), ".cache", leaf);
+  for (const candidate of [
+    join(base, leaf),
+    join(homedir(), ".cache", leaf),
+    join(tmpdir(), leaf),
+  ]) {
+    const absolute = resolve(candidate);
+    if (absolute !== root && !absolute.startsWith(`${root}${sep}`)) return candidate;
   }
-  return chosen;
+  throw new Error("cannot place the cache outside the project root");
 }
 
 export function mutantKey(input: {

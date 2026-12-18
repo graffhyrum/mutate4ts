@@ -1,5 +1,5 @@
 import { lstat, mkdir, readdir, rename } from "node:fs/promises";
-import { extname, join, sep } from "node:path";
+import { basename, extname, join, sep } from "node:path";
 import { type } from "arktype";
 import { cacheDirectory, hashContent } from "../cache.ts";
 import { CoverageIndex, CoverageSnapshot } from "./index.ts";
@@ -17,6 +17,11 @@ const INPUT_EXTENSIONS = new Set([
   ".cjs",
   ".json",
   ".toml",
+  ".yaml",
+  ".yml",
+  ".txt",
+  ".csv",
+  ".xml",
 ]);
 
 const coverageDocument = type({
@@ -31,9 +36,10 @@ const parseCoverageDocument = type("string.json.parse").to(coverageDocument);
 export async function loadCoverageCache(
   projectRoot: string,
   command: readonly string[],
+  key?: string,
 ): Promise<CoverageIndex | null> {
+  const wanted = key ?? (await coverageKey(projectRoot, command));
   const dir = cacheDirectory(projectRoot);
-  const key = await coverageKey(projectRoot, command);
   const shards = await readdir(join(dir, "coverage")).catch(() => []);
   const paths = shards
     .filter((name) => name.endsWith(".json"))
@@ -42,7 +48,7 @@ export async function loadCoverageCache(
     const file = Bun.file(path);
     if (!(await file.exists())) continue;
     const parsed = parseCoverageDocument(await file.text());
-    if (parsed instanceof type.errors || parsed.key !== key) continue;
+    if (parsed instanceof type.errors || parsed.key !== wanted) continue;
     return CoverageIndex.fromSnapshot(
       projectRoot,
       new CoverageSnapshot(parsed.lines, parsed.durations),
@@ -55,13 +61,15 @@ export async function saveCoverageCache(
   projectRoot: string,
   command: readonly string[],
   index: CoverageIndex,
+  key?: string,
 ): Promise<void> {
+  const storedKey = key ?? (await coverageKey(projectRoot, command));
   const dir = join(cacheDirectory(projectRoot), "coverage");
   const path = join(dir, `${process.pid}.json`);
   const snapshot = index.snapshot();
   const body = JSON.stringify({
     version: VERSION,
-    key: await coverageKey(projectRoot, command),
+    key: storedKey,
     lines: snapshot.lines(),
     durations: snapshot.durations(),
   });
@@ -79,9 +87,17 @@ export async function coverageKey(
   const parts = await Promise.all(
     entries.map(async (rel) => {
       const segments = rel.split(sep);
-      if (segments.some((part) => SKIP_DIRS.has(part) || part.startsWith("."))) return null;
+      const name = basename(rel);
+      if (
+        segments.some((part, index) => {
+          if (SKIP_DIRS.has(part)) return true;
+          if (!part.startsWith(".")) return false;
+          return index !== segments.length - 1 || !isEnvFile(name);
+        })
+      )
+        return null;
       if (segments[0] === "coverage") return null;
-      if (!INPUT_EXTENSIONS.has(extname(rel))) return null;
+      if (!isEnvFile(name) && !INPUT_EXTENSIONS.has(extname(name))) return null;
       const abs = join(projectRoot, rel);
       if (!(await isRegularFile(abs))) return null;
       const bytes = new Uint8Array(await Bun.file(abs).arrayBuffer());
@@ -90,6 +106,10 @@ export async function coverageKey(
   );
   const files = parts.filter((part): part is string => part !== null).sort();
   return hashContent(`${VERSION}\0${command.join("\0")}\0${files.join("\n")}`);
+}
+
+function isEnvFile(name: string): boolean {
+  return name === ".env" || name.startsWith(".env.");
 }
 
 function hashBytes(bytes: Uint8Array): string {

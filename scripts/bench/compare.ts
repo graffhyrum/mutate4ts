@@ -161,7 +161,8 @@ async function runEngine(
 
 function parseOutcomes(output: string): Map<string, Outcome> {
   const outcomes = new Map<string, Outcome>();
-  const line = /^\[\d+\/\d+\]\s+(KILLED|SURVIVED|TIMEOUT|ERROR)\s+([^:\s]+):(\d+)\s+(\S.*)$/;
+  const seen = new Map<string, number>();
+  const line = /^\[\d+\/\d+\]\s+(KILLED|SURVIVED|TIMEOUT|ERROR)\s+(\S+):(\d+)\s+(\S.*)$/;
   for (const row of output.split("\n")) {
     const match = line.exec(row.trim());
     if (match === null) continue;
@@ -171,7 +172,10 @@ function parseOutcomes(output: string): Map<string, Outcome> {
     if (file === undefined || number === undefined) continue;
     if (status !== "KILLED" && status !== "SURVIVED" && status !== "TIMEOUT" && status !== "ERROR")
       continue;
-    outcomes.set(`${file}:${number} ${stripNoCoverage(match[4] ?? "")}`, status);
+    const key = `${file}:${number} ${stripNoCoverage(match[4] ?? "")}`;
+    const occurrence = (seen.get(key) ?? 0) + 1;
+    seen.set(key, occurrence);
+    outcomes.set(`${key}#${occurrence}`, status);
   }
   return outcomes;
 }

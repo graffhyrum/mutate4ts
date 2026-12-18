@@ -53,8 +53,7 @@ export function admitWorkers(input: {
   readonly reserveKb?: number;
 }): number {
   const reserveKb = input.reserveKb ?? RESERVE_KB;
-  const usableKb = Math.max(0, input.snapshot.availableKb() - reserveKb);
-  const byMemory = Math.floor(usableKb / Math.max(1, input.perWorkerKb));
+  const byMemory = slotCapacity(input.snapshot, input.perWorkerKb, reserveKb);
   return Math.max(1, Math.min(input.requested, input.snapshot.cpus(), byMemory));
 }
 
@@ -63,10 +62,20 @@ export function splitWorkers(admitted: number, fileCount: number): readonly [num
   return [filesAtOnce, Math.max(1, Math.floor(admitted / filesAtOnce))];
 }
 
+export function slotCapacity(
+  snapshot: MemorySnapshot,
+  perWorkerKb: number,
+  reserveKb: number,
+): number {
+  const usableKb = Math.max(0, snapshot.availableKb() - reserveKb);
+  return Math.max(1, Math.floor(usableKb / Math.max(1, perWorkerKb)));
+}
+
 export class MemoryGate {
   #perWorkerKb: number;
   readonly #reserveKb: number;
   readonly #maxWaitMs: number;
+  readonly #snapshot: () => Promise<MemorySnapshot>;
   #active = 0;
   #chain: Promise<void> = Promise.resolve();
 
@@ -75,11 +84,13 @@ export class MemoryGate {
       readonly perWorkerKb?: number;
       readonly reserveKb?: number;
       readonly maxWaitMs?: number;
+      readonly snapshot?: () => Promise<MemorySnapshot>;
     } = {},
   ) {
     this.#perWorkerKb = opts.perWorkerKb ?? INITIAL_WORKER_KB;
     this.#reserveKb = opts.reserveKb ?? RESERVE_KB;
     this.#maxWaitMs = opts.maxWaitMs ?? MAX_WAIT_MS;
+    this.#snapshot = opts.snapshot ?? readMemorySnapshot;
   }
 
   perWorkerKb(): number {
@@ -93,7 +104,7 @@ export class MemoryGate {
   async admit(requested: number): Promise<number> {
     return admitWorkers({
       requested,
-      snapshot: await readMemorySnapshot(),
+      snapshot: await this.#snapshot(),
       perWorkerKb: this.#perWorkerKb,
       reserveKb: this.#reserveKb,
     });
@@ -115,9 +126,8 @@ export class MemoryGate {
   private async waitForSlot(): Promise<void> {
     const started = Date.now();
     for (;;) {
-      const snapshot = await readMemorySnapshot();
-      const usableKb = Math.max(0, snapshot.availableKb() - this.#reserveKb);
-      const capacity = Math.floor(usableKb / this.#perWorkerKb) + this.#active;
+      const snapshot = await this.#snapshot();
+      const capacity = slotCapacity(snapshot, this.#perWorkerKb, this.#reserveKb);
       if (this.#active < capacity) {
         this.#active += 1;
         return;

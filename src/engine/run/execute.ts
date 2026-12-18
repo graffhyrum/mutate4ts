@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { trackRun } from "../active-runs.ts";
 import { join } from "node:path";
 import type { MutationSite } from "../../mutations/registry.ts";
 import { applyMutation } from "../ast/apply.ts";
@@ -37,11 +38,14 @@ export type ExecuteOptions = {
   readonly timeoutFactor?: number;
   readonly cache?: ResultCache;
   readonly gate?: MemoryGate;
+  readonly signal?: AbortSignal;
 };
 
 function executeMutations(opts: ExecuteOptions): Effect.Effect<readonly MutationResult[], never> {
-  return Effect.promise(() => runMutants(opts));
+  return Effect.promise(() => trackRun(runMutants(opts)));
 }
+
+export { drainRuns as drainMutationRuns } from "../active-runs.ts";
 
 async function runMutants(opts: ExecuteOptions): Promise<readonly MutationResult[]> {
   const root = opts.projectRoot ?? process.cwd();
@@ -144,6 +148,7 @@ async function drainWorker(
   state: { finished: number },
 ): Promise<void> {
   for (;;) {
+    if (opts.signal?.aborted) return;
     const slot = cursor.next;
     cursor.next += 1;
     if (slot >= pending.length) return;
@@ -166,6 +171,7 @@ async function runSlot(
   const site = opts.sites[index];
   const plan = plans[index];
   if (site === undefined || plan === undefined) return;
+  if (opts.signal?.aborted) return;
   if (opts.gate !== undefined) await opts.gate.acquire();
   let result: MutationResult;
   try {
@@ -210,7 +216,7 @@ async function classifyWritten(
 ): Promise<MutationResult> {
   const started = performance.now();
   try {
-    const run = await runTest({ command, timeoutMs, cwd: worker.root });
+    const run = await runTest({ command, timeoutMs, cwd: worker.root, signal: opts.signal });
     opts.gate?.observe(run.peakRssKb);
     const testOutput = [run.stdout, run.stderr]
       .filter((part) => part.length > 0)
@@ -256,7 +262,12 @@ async function confirmFullSuite(
   if (sourceBunfig === null || relaxed === null || sourceBunfig === relaxed) return null;
   await Bun.write(sandboxBunfigPath, sourceBunfig);
   try {
-    const run = await runTest({ command: opts.testCommand, timeoutMs, cwd: worker.root });
+    const run = await runTest({
+      command: opts.testCommand,
+      timeoutMs,
+      cwd: worker.root,
+      signal: opts.signal,
+    });
     opts.gate?.observe(run.peakRssKb);
     const testOutput = [run.stdout, run.stderr]
       .filter((part) => part.length > 0)

@@ -73,6 +73,12 @@ describe("exitCodeFor through executeMutations", () => {
     expect(results.map((r) => r.outcome.status)).toEqual(["timeout"]);
     expect(exitCodeFor(results)).toBe(0);
   });
+
+  test("a command that cannot be spawned is an error and exits 3", async () => {
+    const results = await runRealMutation(["mutate4ts-no-such-binary"], 1000);
+    expect(results.map((r) => r.outcome.status)).toEqual(["error"]);
+    expect(exitCodeFor(results)).toBe(3);
+  });
 });
 
 describe("fatalOutcome", () => {

@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
   runTest,
   runTestCommand,
   runTestCommandAsync,
+  withTimeout,
 } from "./runner.ts";
 import { bailCommand } from "../speed/bun-args.ts";
 
@@ -91,32 +92,72 @@ describe("bailCommand", () => {
 
   test("leaves non-bun commands alone", () => {
     expect(bailCommand(["sh", "-c", "echo hi"])).toEqual(["sh", "-c", "echo hi"]);
+    expect(bailCommand(["cargo", "test"])).toEqual(["cargo", "test"]);
+  });
+
+  test("keeps tokens after -- unchanged", () => {
+    expect(bailCommand(["bun", "test", "--bail", "3", "--", "--bail"])).toEqual([
+      "bun",
+      "test",
+      "--bail=1",
+      "--",
+      "--bail",
+    ]);
+  });
+});
+
+describe("withTimeout", () => {
+  test("a rejected source resolves to undefined", async () => {
+    expect(await withTimeout(Promise.reject(new Error("boom")), 100)).toBeUndefined();
   });
 });
 
 describe("runTest", () => {
-  test("killActiveProcesses stops a live process group", async () => {
-    const marker = join(tmpdir(), `mutate4ts-active-${process.pid}.txt`);
+  test("an abort signal stops the running process", async () => {
+    const controller = new AbortController();
     const promise = runTest({
-      command: ["sh", "-c", `sleep 30 & echo $! > ${marker}; wait`],
+      command: [process.execPath, "-e", "setTimeout(() => {}, 5000)"],
       timeoutMs: 5000,
       cwd: tmpdir(),
+      signal: controller.signal,
     });
-    let child = 0;
-    for (let i = 0; i < 100; i++) {
-      try {
-        child = Number(readFileSync(marker, "utf8"));
-        break;
-      } catch {
+    controller.abort();
+    const result = await promise;
+    expect(result.exitCode).not.toBe(0);
+  });
+
+  test("killActiveProcesses stops a live process group", async () => {
+    const markerDir = mkdtempSync(join(tmpdir(), "mutate4ts-active-"));
+    const marker = join(markerDir, "pid.txt");
+    try {
+      const promise = runTest({
+        command: ["sh", "-c", `sleep 30 & echo $! > ${marker}; wait`],
+        timeoutMs: 5000,
+        cwd: tmpdir(),
+      });
+      let child = 0;
+      for (let i = 0; i < 100; i++) {
+        try {
+          const parsed = Number(readFileSync(marker, "utf8"));
+          if (Number.isInteger(parsed) && parsed > 0) {
+            child = parsed;
+            break;
+          }
+        } catch {
+          // The shell has not written the PID yet.
+        }
         await Bun.sleep(10);
       }
+      killActiveProcesses();
+      const result = await promise;
+      expect(child).toBeGreaterThan(0);
+      expect(result.timedOut).toBe(false);
+      expect(result.exitCode).not.toBe(0);
+      expect(waitUntilDead(child, 200)).toBe(true);
+    } finally {
+      killActiveProcesses();
+      rmSync(markerDir, { recursive: true, force: true });
     }
-    expect(child).toBeGreaterThan(0);
-    killActiveProcesses();
-    const result = await promise;
-    expect(result.timedOut).toBe(false);
-    expect(result.exitCode).not.toBe(0);
-    expect(waitUntilDead(child, 200)).toBe(true);
   });
 });
 

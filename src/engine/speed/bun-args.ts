@@ -28,11 +28,15 @@ export function selectedTestCommand(
 }
 
 export function bailCommand(command: readonly string[]): readonly string[] {
-  if (command[1] !== "test") return command;
+  if (command[1] !== "test" || !isBunExecutable(command[0] ?? "bun")) return command;
   const args = command.slice(2);
   const kept: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const token = args[index] ?? "";
+    if (token === "--") {
+      kept.push(...args.slice(index));
+      break;
+    }
     const paired = pairedValue(args, index);
     if (flagName(token) === "--bail") {
       index += paired === undefined ? 0 : 1;
@@ -45,6 +49,11 @@ export function bailCommand(command: readonly string[]): readonly string[] {
     }
   }
   return [command[0] ?? "bun", "test", "--bail=1", ...kept];
+}
+
+function isBunExecutable(bin: string): boolean {
+  const slash = Math.max(bin.lastIndexOf("/"), bin.lastIndexOf("\\"));
+  return (slash === -1 ? bin : bin.slice(slash + 1)) === "bun";
 }
 
 export function coverageArgv(command: readonly string[], testFile: string): readonly string[] {

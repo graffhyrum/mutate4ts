@@ -88,8 +88,10 @@ async function captureCommand(
   try {
     const exitCode = await proc.exited;
     const aborted = watch.wasAborted();
-    const output = await collectCommandOutput(stdoutCapture, stderrCapture, aborted);
-    return commandOutcome(exitCode, output, aborted);
+    const output = await collectCommandOutput(stdoutCapture, stderrCapture, () =>
+      watch.wasAborted(),
+    );
+    return commandOutcome(exitCode, output, watch.wasAborted());
   } finally {
     watch.dispose();
   }
@@ -113,24 +115,33 @@ function watchAbort(proc: ReturnType<typeof Bun.spawn>, options: CommandStepOpti
   return {
     wasAborted: () => aborted,
     dispose: () => {
-      if (killTimer !== undefined) clearTimeout(killTimer);
+      if (killTimer !== undefined) {
+        try {
+          process.kill(-proc.pid, 0);
+        } catch (error) {
+          if (isMissingProcess(error)) clearTimeout(killTimer);
+        }
+      }
       signal?.removeEventListener("abort", onAbort);
     },
   };
 }
 
+function isMissingProcess(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ESRCH";
+}
+
 async function collectCommandOutput(
   stdoutCapture: StreamCapture,
   stderrCapture: StreamCapture,
-  aborted: boolean,
+  isAborted: () => boolean,
 ): Promise<CommandOutput> {
-  const timeout = aborted ? ABORT_DRAIN_TIMEOUT_MS : null;
+  const timeout = isAborted() ? ABORT_DRAIN_TIMEOUT_MS : null;
   const [stdout, stderr] = await Promise.all([
     stdoutCapture.wait(timeout),
     stderrCapture.wait(timeout),
   ]);
-  if (aborted || (!stdout.ok && !stderr.ok))
-    return { ok: true, stdout: stdout.text, stderr: stderr.text, error: undefined };
+  if (isAborted()) return { ok: true, stdout: stdout.text, stderr: stderr.text, error: undefined };
   if (stdout.ok && stderr.ok)
     return { ok: true, stdout: stdout.text, stderr: stderr.text, error: undefined };
   return {
@@ -145,7 +156,12 @@ function commandOutcome(exitCode: number, output: CommandOutput, aborted: boolea
   if (aborted) return StepOutcome.cancelled(output.stdout, output.stderr);
   if (!output.ok) {
     const message = output.error instanceof Error ? output.error.message : String(output.error);
-    return StepOutcome.failed(EXIT_CODES.unexpectedError, output.stdout, `${message}\n`);
+    const separator = output.stderr.length > 0 && !output.stderr.endsWith("\n") ? "\n" : "";
+    return StepOutcome.failed(
+      EXIT_CODES.unexpectedError,
+      output.stdout,
+      `${output.stderr}${separator}${message}\n`,
+    );
   }
   if (exitCode === 0) return StepOutcome.passed();
   return StepOutcome.failed(exitCode, output.stdout, output.stderr);

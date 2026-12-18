@@ -193,7 +193,7 @@ function renderTty(state: ReporterState, summary?: string): void {
     gateStartedAtNs: state.gateStartedAtNs,
     currentNs: state.nowNs(),
     spinnerIndex: state.spinnerIndex,
-    maxWidth: Math.max(20, (state.stream.columns ?? 80) - 1),
+    maxWidth: Math.max(1, (state.stream.columns ?? 80) - 1),
     useColor: state.useColor,
     renderedLineCount: state.renderedLineCount,
     summary,

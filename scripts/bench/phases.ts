@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 type CoverageModule = typeof import("../../src/engine/speed/coverage-index/collect.ts");
@@ -28,10 +28,16 @@ async function main(): Promise<void> {
     console.error(HELP);
     process.exit(2);
   }
-  const concurrency = v.concurrency === undefined ? 4 : Number(v.concurrency);
+  const requested = v.concurrency;
+  if (requested !== undefined && (!Number.isInteger(Number(requested)) || Number(requested) < 1)) {
+    console.error("--concurrency must be a positive integer");
+    process.exit(2);
+  }
+  const concurrency = requested === undefined ? 4 : Number(requested);
+  const engine = resolve(v.engine);
   const modulePath = v["coverage-module"] ?? "src/engine/speed/coverage-index/collect.ts";
-  const coverage: CoverageModule = await import(join(v.engine, modulePath));
-  const sandbox: SandboxModule = await import(join(v.engine, "src/engine/speed/sandbox.ts"));
+  const coverage: CoverageModule = await import(join(engine, modulePath));
+  const sandbox: SandboxModule = await import(join(engine, "src/engine/speed/sandbox.ts"));
 
   const timed = async (label: string, work: () => Promise<unknown>): Promise<void> => {
     const started = performance.now();

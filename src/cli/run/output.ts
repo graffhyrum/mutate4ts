@@ -15,14 +15,24 @@ export function filterReportedViolations(
   return out;
 }
 
-export function emitOutput(opts: ParsedCli, report: QualityReport, agg: AggregatedRun): void {
+export function emitOutput(
+  opts: ParsedCli,
+  report: QualityReport,
+  agg: AggregatedRun,
+  targetKeys: readonly string[] = [],
+): void {
   if (opts.report === "json") {
     process.stdout.write(formatQualityReportJson(report));
     return;
   }
   if (agg.perFileResults.size > 1) {
-    for (const [path, results] of agg.perFileResults) {
-      if (results.length > 0) {
+    const paths =
+      targetKeys.length > 0
+        ? targetKeys.filter((key) => agg.perFileResults.has(key))
+        : [...agg.perFileResults.keys()];
+    for (const path of paths) {
+      const results = agg.perFileResults.get(path);
+      if (results !== undefined && results.length > 0) {
         console.log(`\n=== ${path} ===\n${formatReport(results)}`);
       }
     }

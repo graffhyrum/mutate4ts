@@ -24,6 +24,7 @@
   },
   "files": [
     "dist/**",
+    "!dist/**/*.map",
     "src/**/*.ts",
     "!src/**/*.test.ts",
     "README.md",

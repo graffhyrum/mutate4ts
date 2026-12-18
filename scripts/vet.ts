@@ -190,10 +190,12 @@ export async function runVet(
   });
   const controller = new AbortController();
   const signals = attachOsSignals(controller);
+  const observerErrors: unknown[] = [];
   try {
     const outcome = await runGate(toGateSteps(run), {
       signal: controller.signal,
       onEvent: (event) => reporter.onEvent(event),
+      observerErrors,
     });
     if (!outcome.ok) {
       for (const failure of outcome.failures) {
@@ -201,7 +203,7 @@ export async function runVet(
         if (step !== undefined) reportFailure(step, failure, writeErr);
       }
     }
-    return signals.terminationCode() ?? outcome.exitCode;
+    return signals.terminationCode() ?? (observerErrors.length > 0 ? 1 : outcome.exitCode);
   } finally {
     signals.detach();
     reporter.dispose();

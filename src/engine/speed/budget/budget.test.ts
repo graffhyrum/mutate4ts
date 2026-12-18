@@ -67,9 +67,35 @@ describe("splitWorkers", () => {
 });
 
 describe("MemoryGate", () => {
-  test("admit uses the measured footprint and the machine limit", async () => {
-    const gate = new MemoryGate({ perWorkerKb: 1024 });
+  test("admit uses an injected snapshot instead of the host", async () => {
+    const gate = new MemoryGate({
+      perWorkerKb: 1024,
+      snapshot: async () => new MemorySnapshot(100_000_000, 200_000_000, 8),
+    });
     expect(await gate.admit(3)).toBe(3);
+  });
+
+  test("a machine below the reserve still admits one worker", async () => {
+    const gate = new MemoryGate({
+      perWorkerKb: 1024,
+      reserveKb: 2 * 1024 * 1024,
+      maxWaitMs: 1,
+      snapshot: async () => new MemorySnapshot(1024, 2 * 1024 * 1024, 8),
+    });
+    expect(await gate.admit(3)).toBe(1);
+    await expect(gate.acquire()).resolves.toBeUndefined();
+    await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
+  });
+
+  test("a pending admission is counted before its RSS is visible", async () => {
+    const gate = new MemoryGate({
+      perWorkerKb: 1024,
+      reserveKb: 0,
+      maxWaitMs: 1,
+      snapshot: async () => new MemorySnapshot(1024, 2048, 8),
+    });
+    await expect(gate.acquire()).resolves.toBeUndefined();
+    await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
   });
 
   test("a measured process raises the per-worker estimate", () => {
@@ -101,6 +127,7 @@ describe("MemoryGate", () => {
       reserveKb: Number.MAX_SAFE_INTEGER,
       maxWaitMs: 1,
     });
+    await expect(gate.acquire()).resolves.toBeUndefined();
     await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
     await expect(gate.acquire()).rejects.toThrow("memory budget: no capacity");
   });

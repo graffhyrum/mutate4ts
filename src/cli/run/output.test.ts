@@ -275,6 +275,24 @@ describe("cli-run helpers", () => {
     expect(singleLogs.join("\n")).not.toContain("===");
   });
 
+  test("emitOutput prints multi-file reports in target order", () => {
+    const agg = createAggregatedRun();
+    agg.perFileResults.set("b.ts", [fakeResult("b.ts", { status: "killed", exitCode: 0 })]);
+    agg.perFileResults.set("a.ts", [fakeResult("a.ts", { status: "killed", exitCode: 0 })]);
+    const logs: string[] = [];
+    const log = console.log;
+    console.log = (...args: unknown[]) => void logs.push(args.join(" "));
+    try {
+      emitOutput({ report: "human" } as ParsedCli, buildQualityReport(new Map(), null, 0), agg, [
+        "a.ts",
+        "b.ts",
+      ]);
+    } finally {
+      console.log = log;
+    }
+    expect(logs.join("\n").match(/=== \w+\.ts ===/g)).toEqual(["=== a.ts ===", "=== b.ts ==="]);
+  });
+
   test("buildMultiFileProgram supports verbose human output", async () => {
     const logs: string[] = [];
     const log = console.log;

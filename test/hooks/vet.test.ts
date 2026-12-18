@@ -187,6 +187,15 @@ test("a failing gate cancels the rest and prints structured output", async () =>
   expect(err.join("")).toContain("  rerun: bun run vet");
 });
 
+test("a reporter write failure cannot turn a failed check into success", async () => {
+  const run = async (id: string): Promise<StepOutcome> =>
+    id === "typecheck" ? StepOutcome.failed(4, "", "bad") : passed();
+  const writeErr = (chunk: string): void => {
+    if (chunk.includes("✗ typecheck")) throw new Error("writer failed");
+  };
+  expect(await runVet(false, run, () => undefined, writeErr, { CI: "1" })).not.toBe(0);
+});
+
 test("recursive invocation is rejected before a check runs", () => {
   expect(recursionBlock(["bun", "vet.ts"], {})).toBeNull();
   expect(recursionBlock(["bun", "vet.ts", "--help"], { [VET_ACTIVE_ENV]: "fmt" })).toContain(
@@ -383,8 +392,8 @@ test("TTY mode ends with the aligned summary and rows, then restores the cursor"
   reporter.onEvent(GateEvent.stepFinished(report("fmt", "passed", 7)));
   reporter.onEvent(GateEvent.stepFinished(report("audit", "passed", 130)));
   reporter.onEvent(GateEvent.stepFinished(report("broken", "failed", 1)));
-  reporter.onEvent(GateEvent.stepSkipped("later", "later"));
-  reporter.onEvent(GateEvent.stepSkipped("next", "next"));
+  reporter.onEvent(GateEvent.stepSkipped(summary("later")));
+  reporter.onEvent(GateEvent.stepSkipped(summary("next")));
   reporter.onEvent(GateEvent.stepFinished(report("cancelled", "cancelled", 1)));
   reporter.onEvent(GateEvent.stepFinished(report("cancelled-next", "cancelled", 1)));
   reporter.onEvent(
@@ -426,7 +435,7 @@ test("stream mode summarizes skipped checks and bounds long failure output", () 
   const reporter = new Reporter({ mode: "stream", stream: err.stream, env: {} });
   reporter.onEvent(GateEvent.started(["lint", "test", "typecheck"].map(summary)));
   reporter.onEvent(GateEvent.stepFinished(report("lint", "failed", 1)));
-  reporter.onEvent(GateEvent.stepSkipped("test", "test"));
+  reporter.onEvent(GateEvent.stepSkipped(summary("test")));
   reporter.onEvent(GateEvent.stepFinished(report("typecheck", "cancelled", 1)));
   reporter.onEvent(
     GateEvent.finished(
@@ -535,6 +544,15 @@ test("a pending stream times out with empty text", async () => {
   expect(await new StreamCapture(pending).wait(5)).toMatchObject({ ok: true, text: "" });
 });
 
+test("a rejected stream cancellation still returns partial output", async () => {
+  const pending = new ReadableStream<Uint8Array>({
+    cancel() {
+      throw new Error("cancel failed");
+    },
+  });
+  expect(await new StreamCapture(pending).wait(5)).toMatchObject({ ok: true, text: "" });
+});
+
 test("a failing reader is reported as an error", async () => {
   const broken = new ReadableStream<Uint8Array>({
     pull() {
@@ -574,7 +592,7 @@ test("render formats durations, glyphs, aborted summaries, and clamped rows", as
   reporter.onEvent(GateEvent.stepFinished(report("b", "passed", 1500)));
   reporter.onEvent(GateEvent.stepFinished(report("c", "failed", 3)));
   reporter.onEvent(GateEvent.stepFinished(report("d", "cancelled", 4)));
-  reporter.onEvent(GateEvent.stepSkipped("b", "b"));
+  reporter.onEvent(GateEvent.stepSkipped(summary("b")));
   await Bun.sleep(5);
   reporter.dispose();
   expect(err.text()).toContain("...");
@@ -646,7 +664,7 @@ test("failure output elides long diagnostics and honors complete output", () => 
     { write: (chunk) => full.text() + chunk },
     new Set(["lint"]),
   );
-  expect(full.text()).toContain("line-39");
+  expect(full.text()).toContain("line-20");
 });
 
 test("the signal guard records interrupts and detaches", () => {

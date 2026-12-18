@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 import { lstat, readdir, readlink } from "node:fs/promises";
-import { extname, join, sep } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { counts, parseOutcomes } from "./compare.ts";
+import { sampleRunMemory } from "./process-tree.ts";
 
 export type Outcome = "KILLED" | "SURVIVED" | "TIMEOUT" | "ERROR";
 
@@ -146,6 +147,7 @@ export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
 
   let peakRunRssKb = 0;
   let peakRunProcesses = 0;
+  let rootPid = 0;
   let minMemAvailableKb = Number.POSITIVE_INFINITY;
   const inPlaceWrites = new Set<string>();
   let sampling = false;
@@ -154,10 +156,13 @@ export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
     if (sampling) return;
     sampling = true;
     try {
-      const [mem, run] = await Promise.all([memAvailableKb(), sampleRunMemory(input.engine)]);
+      const [mem, [rss, processes]] = await Promise.all([
+        memAvailableKb(),
+        sampleRunMemory(resolve(input.engine), rootPid),
+      ]);
       minMemAvailableKb = Math.min(minMemAvailableKb, mem);
-      peakRunRssKb = Math.max(peakRunRssKb, run.rssKb);
-      peakRunProcesses = Math.max(peakRunProcesses, run.count);
+      peakRunRssKb = Math.max(peakRunRssKb, rss);
+      peakRunProcesses = Math.max(peakRunProcesses, processes);
     } finally {
       sampling = false;
     }
@@ -181,7 +186,7 @@ export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
   const watchTimer = setInterval(() => void watch(), WATCH_MS);
   const argv = [
     process.execPath,
-    join(input.engine, "src/index.ts"),
+    join(resolve(input.engine), "src/index.ts"),
     "--test-command",
     "bun test",
     "--concurrency",
@@ -191,6 +196,7 @@ export async function measureRun(input: MeasureInput): Promise<MeasureReport> {
   ];
   const started = performance.now();
   const proc = Bun.spawn(argv, { cwd: input.target, stdout: "pipe", stderr: "pipe" });
+  rootPid = proc.pid;
   const [stdout, stderr] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
@@ -258,34 +264,6 @@ async function memAvailableKb(): Promise<number> {
   const text = await Bun.file("/proc/meminfo").text();
   const match = /^MemAvailable:\s+(\d+) kB/m.exec(text);
   return match?.[1] === undefined ? 0 : Number(match[1]);
-}
-
-async function sampleRunMemory(engine: string): Promise<{ rssKb: number; count: number }> {
-  const pids = (await readdir("/proc").catch(() => [])).filter((name) => /^\d+$/.test(name));
-  let rssKb = 0;
-  let count = 0;
-  await Promise.all(
-    pids.map(async (pid) => {
-      const base = `/proc/${pid}`;
-      const [cwd, cmdline] = await Promise.all([
-        readlink(join(base, "cwd")).catch(() => null),
-        Bun.file(join(base, "cmdline"))
-          .text()
-          .catch(() => ""),
-      ]);
-      const isWorker = cwd !== null && cwd.includes("mutate4ts-sandbox-");
-      const isEngine = cmdline.includes("src/index.ts") && cmdline.includes(engine);
-      if (!isWorker && !isEngine) return;
-      const statm = await Bun.file(join(base, "statm"))
-        .text()
-        .catch(() => null);
-      const pages = statm === null ? Number.NaN : Number(statm.split(" ")[1]);
-      if (!Number.isFinite(pages)) return;
-      count += 1;
-      rssKb += pages * 4;
-    }),
-  );
-  return { rssKb, count };
 }
 
 if (import.meta.main) await main();

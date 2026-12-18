@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { Effect, Exit, Fiber } from "effect";
+import { Effect, Exit } from "effect";
 import {
   parseCliOptions,
   exitWithJsonError,
@@ -27,11 +27,12 @@ import { resolveFileSelection } from "../targeting.ts";
 import { scanFile, readFile } from "../../engine/run/scan.ts";
 import type { ScanError } from "../../engine/run/scan.ts";
 import type { BaselineFailedError, SpawnError } from "../../engine/io/baseline.ts";
-import { executeMutations } from "../../engine/run/execute.ts";
+import { drainMutationRuns, executeMutations } from "../../engine/run/execute.ts";
 import type { MutationResult } from "../../engine/run/execute.ts";
 import type { FileError } from "../../engine/io/file-ops.ts";
 import { coverageSuffix, formatReport, indentTestOutput } from "../../engine/score/report.ts";
 import { emitOutput, filterReportedViolations } from "./output.ts";
+import { registerMutationInterrupt } from "./interrupt.ts";
 import { MemoryGate, splitWorkers } from "../../engine/speed/budget/budget.ts";
 import { loadResultCache, type ResultCache } from "../../engine/speed/cache.ts";
 import { killActiveProcesses } from "../../engine/run/runner.ts";
@@ -86,19 +87,22 @@ export async function runMain(opts: ParsedCli): Promise<void> {
     return;
   }
 
-  const program = buildMultiFileProgram(opts, selection.targetKeys);
-  const fiber = Effect.runFork(program);
+  const controller = new AbortController();
+  const fiber = Effect.runFork(
+    buildMultiFileProgram(opts, selection.targetKeys, controller.signal),
+  );
   registerMutationInterrupt(fiber);
-
   const exit = await new Promise<Exit.Exit<AggregatedRun, unknown>>((resolve) => {
     fiber.addObserver((value) => resolve(value));
   });
 
   if (Exit.isFailure(exit)) {
+    controller.abort();
+    killActiveProcesses();
+    await drainMutationRuns();
     const { exitCode, message } = fatalOutcome(exit.cause);
     if (message !== null) console.error(message);
     process.exit(exitCode);
-    return;
   }
 
   await finishAfterMutations(
@@ -113,6 +117,7 @@ export async function runMain(opts: ParsedCli): Promise<void> {
 export function buildMultiFileProgram(
   opts: ParsedCli,
   targetKeys: readonly string[],
+  signal?: AbortSignal,
 ): Effect.Effect<AggregatedRun, FileError | ScanError | BaselineFailedError | SpawnError> {
   return Effect.gen(function* () {
     const agg = createAggregatedRun();
@@ -135,6 +140,7 @@ export function buildMultiFileProgram(
           workersPerFile,
           agg,
           targetKeys.length === 1,
+          signal,
         ),
       ),
       { concurrency: filesAtOnce },
@@ -152,6 +158,7 @@ function mutateOneFile(
   workersPerFile: number,
   agg: AggregatedRun,
   singleTarget: boolean,
+  signal?: AbortSignal,
 ): Effect.Effect<void, FileError | ScanError> {
   return Effect.gen(function* () {
     const sites = yield* scanFile(filePath, opts.lines);
@@ -176,6 +183,7 @@ function mutateOneFile(
       timeoutFactor: opts.timeoutFactor,
       cache,
       gate,
+      signal,
       ...(coverage === undefined ? {} : { coverage }),
     });
     recordFileResults(agg, filePath, results);
@@ -212,7 +220,7 @@ export async function finalizeRun(
     await writeBaselineIfChanged(opts.baselinePath, seedDoc);
     const report = buildQualityReport(reported, seedDoc, toolCode);
     const exitCode = toolCode >= 3 ? 3 : 0;
-    emitOutput(opts, { ...report, exitCode, ok: exitCode === 0 }, agg);
+    emitOutput(opts, { ...report, exitCode, ok: exitCode === 0 }, agg, targetKeys);
     return exitCode;
   }
 
@@ -220,7 +228,7 @@ export async function finalizeRun(
   const failsBaseline = baselineWouldFail(reported, baseline, selectedKeys);
   if (opts.updateBaseline) {
     if (failsBaseline) {
-      emitOutput(opts, { ...report, exitCode: 1, ok: false }, agg);
+      emitOutput(opts, { ...report, exitCode: 1, ok: false }, agg, targetKeys);
       return 1;
     }
     if (baseline) {
@@ -229,7 +237,7 @@ export async function finalizeRun(
     }
   }
 
-  emitOutput(opts, report, agg);
+  emitOutput(opts, report, agg, targetKeys);
   return reportExitCode(report);
 }
 
@@ -262,13 +270,7 @@ export async function runScanMode(opts: ParsedCli, targetKeys: readonly string[]
 
 export { emitOutput, filterReportedViolations };
 
-export function registerMutationInterrupt(fiber: Fiber.RuntimeFiber<AggregatedRun, unknown>): void {
-  process.on("SIGINT", () => {
-    killActiveProcesses();
-    if (fiber.unsafePoll() !== null) return;
-    Effect.runFork(Fiber.interrupt(fiber));
-  });
-}
+export { registerMutationInterrupt };
 
 function printScanResults(sites: readonly MutationSite[]): void {
   console.log(`Found ${sites.length} mutation sites:\n`);

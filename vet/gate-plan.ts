@@ -171,11 +171,11 @@ export class GateEvent {
     return new GateEvent("step:finished", undefined, undefined, report, undefined);
   }
 
-  static stepSkipped(id: string, label: string): GateEvent {
+  static stepSkipped(step: StepSummary): GateEvent {
     return new GateEvent(
       "step:skipped",
       undefined,
-      new StepSummary(id, label, "concurrent"),
+      new StepSummary(step.id, step.label, step.kind),
       undefined,
       undefined,
     );

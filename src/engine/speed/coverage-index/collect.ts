@@ -5,7 +5,7 @@ import { runTest } from "../../run/runner.ts";
 import { coverageArgv } from "../bun-args.ts";
 import { MemoryGate } from "../budget/budget.ts";
 import { createSandbox, type ProjectSandbox } from "../sandbox.ts";
-import { loadCoverageCache, saveCoverageCache } from "./cache.ts";
+import { coverageKey, loadCoverageCache, saveCoverageCache } from "./cache.ts";
 import {
   addHit,
   coverageDirectory,
@@ -26,8 +26,9 @@ export async function collectCoverage(input: {
   readonly gate?: MemoryGate;
   readonly noCache?: boolean;
 }): Promise<CoverageIndex> {
+  const key = await coverageKey(input.projectRoot, input.command);
   const cached =
-    input.noCache === true ? null : await loadCoverageCache(input.projectRoot, input.command);
+    input.noCache === true ? null : await loadCoverageCache(input.projectRoot, input.command, key);
   if (cached !== null) return cached;
   const testFiles = await discoverTestFiles(input.projectRoot, input.command);
   if (testFiles.length === 0) throw new BaselineFailedError({ exitCode: 1 });
@@ -35,7 +36,7 @@ export async function collectCoverage(input: {
   const durations = new Map<string, number>();
   await runCoverage(input, testFiles, hits, durations);
   const index = new CoverageIndex(input.projectRoot, freezeHits(hits), durations);
-  await saveCoverageCache(input.projectRoot, input.command, index);
+  await saveCoverageCache(input.projectRoot, input.command, index, key);
   return index;
 }
 
@@ -64,11 +65,13 @@ async function runCoverage(
   for (let i = 0; i < workers; i++) boxes.push(await createSandbox(input.projectRoot));
   try {
     const slices = splitRoundRobin(testFiles, workers);
-    await Promise.all(
+    const settled = await Promise.allSettled(
       slices.map((slice, index) =>
         coverSlice(boxes[index], input.command, slice, hits, durations, input.gate),
       ),
     );
+    const failure = settled.find((item) => item.status === "rejected");
+    if (failure?.status === "rejected") throw failure.reason;
   } finally {
     await Promise.all(boxes.map((box) => box.remove()));
   }

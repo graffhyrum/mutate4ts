@@ -88,7 +88,7 @@ function waitWithTimeout({
       resolve(result);
     };
     timer = setTimeout(() => {
-      void reader.cancel();
+      void reader.cancel().catch(() => undefined);
       finish(StreamCaptureResult.okResult(parts.join("")));
     }, timeoutMs);
     void finished.then(finish);

@@ -1,6 +1,6 @@
 import { test, expect, describe, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit } from "effect";
 import { parsedCli } from "../../cli/options.ts";
@@ -177,8 +177,8 @@ describe("loadResultCache", () => {
     const root = tempProject();
     try {
       const dir = cacheDirectory(root);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "results.json"), "{not json");
+      mkdirSync(join(dir, "results"), { recursive: true });
+      writeFileSync(join(dir, "results", "corrupt.json"), "{not json");
       const cache = await loadResultCache(root, "use");
       expect(cache.lookup("anything")).toBeNull();
       cache.remember("k", { status: "survived" });
@@ -241,6 +241,33 @@ describe("ResultCache", () => {
       rmSync(cacheDirectory(root), { recursive: true, force: true });
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("a remember during an in-flight flush is still persisted", async () => {
+    const root = tempProject();
+    try {
+      const path = join(cacheDirectory(root), "results", `${process.pid}.json`);
+      const cache = new ResultCache(path, new Map());
+      cache.remember("a", { status: "survived" });
+      const flushing = cache.flush();
+      cache.remember("b", { status: "killed", exitCode: 1 });
+      await flushing;
+      await cache.flush();
+      const entries = JSON.parse(await Bun.file(path).text()).entries;
+      expect(entries.a).toEqual({ status: "survived" });
+      expect(entries.b).toEqual({ status: "killed", exitCode: 1 });
+    } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("cacheDirectory", () => {
+  test("the fallback stays outside the project root", () => {
+    const home = homedir();
+    const path = cacheDirectory(home);
+    expect(path === home || path.startsWith(`${home}/`)).toBe(false);
   });
 });
 
@@ -478,6 +505,7 @@ describe("executeMutations", () => {
         reserveKb: Number.MAX_SAFE_INTEGER,
         maxWaitMs: 1,
       });
+      await gate.acquire();
       const exit = await Effect.runPromiseExit(
         executeMutations({
           sites: [site(filePath, 0, 1)],

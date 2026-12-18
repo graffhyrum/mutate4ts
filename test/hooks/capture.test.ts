@@ -1,4 +1,7 @@
 import { expect, spyOn, test, describe } from "bun:test";
+import { existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { main, runStep } from "../../scripts/vet.ts";
 import { capture, stream } from "../../scripts/gate/capture.ts";
 import { runCommandStep } from "../../vet/command-step.ts";
@@ -99,13 +102,25 @@ describe("runCommandStep", () => {
 
   test("a command that ignores SIGTERM is killed after the timeout", async () => {
     const controller = new AbortController();
-    const running = runCommandStep(
-      ["bun", "-e", "process.on('SIGTERM', () => {}); setTimeout(() => {}, 5000)"],
-      { signal: controller.signal, killTimeoutMs: 5 },
-    );
-    await Bun.sleep(10);
-    controller.abort();
-    expect(await running).toMatchObject({ kind: "cancelled" });
+    const marker = join(tmpdir(), `mutate4ts-escalation-${process.pid}-${Date.now()}.txt`);
+    try {
+      const running = runCommandStep(
+        [
+          process.execPath,
+          "-e",
+          `process.on('SIGTERM', () => {}); require('fs').writeFileSync(${JSON.stringify(marker)}, 'ready'); setTimeout(() => {}, 5000)`,
+        ],
+        { signal: controller.signal, killTimeoutMs: 50 },
+      );
+      for (let i = 0; i < 100 && !existsSync(marker); i++) await Bun.sleep(10);
+      expect(existsSync(marker)).toBe(true);
+      const abortedAt = performance.now();
+      controller.abort();
+      expect(await running).toMatchObject({ kind: "cancelled" });
+      expect(performance.now() - abortedAt).toBeLessThan(2000);
+    } finally {
+      rmSync(marker, { force: true });
+    }
   });
 
   test("an empty PATH still runs an absolute executable", async () => {
@@ -135,6 +150,33 @@ describe("runCommandStep", () => {
         kind: "failed",
         stdout: "partial",
         stderr: "capture failed\n",
+      });
+    } finally {
+      wait.mockRestore();
+    }
+  });
+
+  test("a reader failure keeps captured stderr", async () => {
+    const wait = spyOn(StreamCapture.prototype, "wait").mockImplementationOnce(async () =>
+      StreamCaptureResult.errorResult("partial", new Error("capture failed")),
+    );
+    try {
+      const result = await runCommandStep(["bun", "-e", "process.stderr.write('diagnostic')"]);
+      expect(result.kind).toBe("failed");
+      expect(result.stderr).toContain("diagnostic");
+      expect(result.stderr).toContain("capture failed");
+    } finally {
+      wait.mockRestore();
+    }
+  });
+
+  test("two reader failures fail the command", async () => {
+    const wait = spyOn(StreamCapture.prototype, "wait").mockImplementation(async () =>
+      StreamCaptureResult.errorResult("partial", new Error("capture failed")),
+    );
+    try {
+      expect(await runCommandStep(["bun", "-e", "process.exit(0)"])).toMatchObject({
+        kind: "failed",
       });
     } finally {
       wait.mockRestore();

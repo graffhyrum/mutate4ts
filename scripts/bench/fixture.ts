@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -60,14 +60,18 @@ async function main(): Promise<void> {
   console.log(`${root}: ${files.length} test files, ${sources} source files`);
 }
 
+export const OWNER_FILE = ".mutate4ts-fixture";
+
 export async function makeFixture(
   root: string,
   testCount: number,
   sourceCount = 1,
 ): Promise<string[]> {
+  await assertOwned(root);
   await rm(root, { recursive: true, force: true });
   await mkdir(join(root, "src"), { recursive: true });
   await mkdir(join(root, "tests"), { recursive: true });
+  await Bun.write(join(root, OWNER_FILE), "mutate4ts benchmark fixture\n");
   await Bun.write(join(root, "bunfig.toml"), BUNFIG);
   await Promise.all(sourceKeys(sourceCount).map((key) => Bun.write(join(root, key), LIB)));
   const files: string[] = [];
@@ -79,6 +83,12 @@ export async function makeFixture(
     }),
   );
   return files.sort();
+}
+
+async function assertOwned(root: string): Promise<void> {
+  const entries: string[] = await readdir(root).catch(() => []);
+  if (entries.length === 0 || entries.includes(OWNER_FILE)) return;
+  throw new Error(`refusing to replace ${root}: not a mutate4ts benchmark fixture`);
 }
 
 export function sourceKeys(sourceCount: number): string[] {

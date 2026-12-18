@@ -60,6 +60,15 @@ describe("coverageKey", () => {
     writeFileSync(join(root, "README.md"), "changed\n");
     expect(await coverageKey(root, command)).toBe(before);
   });
+
+  test("data fixtures and env files invalidate the key", async () => {
+    const before = await coverageKey(root, command);
+    writeFileSync(join(root, "mode.yaml"), "mode: on\n");
+    const withFixture = await coverageKey(root, command);
+    expect(withFixture).not.toBe(before);
+    writeFileSync(join(root, ".env"), "FEATURE=on\n");
+    expect(await coverageKey(root, command)).not.toBe(withFixture);
+  });
 });
 
 describe("coverage cache", () => {
@@ -79,6 +88,15 @@ describe("coverage cache", () => {
     await saveCoverageCache(root, command, index());
     writeFileSync(join(root, "src", "a.ts"), "export const a = 2;\n");
     expect(await loadCoverageCache(root, command)).toBeNull();
+  });
+
+  test("an explicit key survives later edits to the tree", async () => {
+    const key = await coverageKey(root, command);
+    await saveCoverageCache(root, command, index(), key);
+    writeFileSync(join(root, "src", "a.ts"), "export const a = 2;\n");
+    const path = join(cacheDirectory(root), "coverage", `${process.pid}.json`);
+    expect(JSON.parse(await Bun.file(path).text()).key).toBe(key);
+    expect(await loadCoverageCache(root, command, key)).not.toBeNull();
   });
 
   test("a shard from another writer is readable", async () => {
