@@ -81,10 +81,28 @@ describe("coverage cache", () => {
     expect(await loadCoverageCache(root, command)).toBeNull();
   });
 
-  test("a corrupt document loads as null", async () => {
-    const dir = cacheDirectory(root);
+  test("a shard from another writer is readable", async () => {
+    const dir = join(cacheDirectory(root), "coverage");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "coverage.json"), "{not json");
+    const key = await coverageKey(root, command);
+    writeFileSync(
+      join(dir, "other.json"),
+      JSON.stringify({
+        version: 1,
+        key,
+        lines: { "src/a.ts": { "3": ["a.test.ts"] } },
+        durations: { "a.test.ts": 77 },
+      }),
+    );
+    const loaded = await loadCoverageCache(root, command);
+    expect(loaded?.coveringTests("src/a.ts", [3])).toEqual(["a.test.ts"]);
+    expect(loaded?.durationMs(["a.test.ts"])).toBe(77);
+  });
+
+  test("a corrupt document loads as null", async () => {
+    const dir = join(cacheDirectory(root), "coverage");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${process.pid}.json`), "{not json");
     expect(await loadCoverageCache(root, command)).toBeNull();
   });
 

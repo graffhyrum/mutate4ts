@@ -58,6 +58,11 @@ export function admitWorkers(input: {
   return Math.max(1, Math.min(input.requested, input.snapshot.cpus(), byMemory));
 }
 
+export function splitWorkers(admitted: number, fileCount: number): readonly [number, number] {
+  const filesAtOnce = Math.max(1, Math.min(admitted, fileCount));
+  return [filesAtOnce, Math.max(1, Math.floor(admitted / filesAtOnce))];
+}
+
 export class MemoryGate {
   #perWorkerKb: number;
   readonly #reserveKb: number;

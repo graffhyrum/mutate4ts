@@ -1,4 +1,4 @@
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, readdir, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { type } from "arktype";
@@ -72,9 +72,20 @@ function enqueueFlush(write: () => Promise<void>): Promise<void> {
 
 export async function loadResultCache(projectRoot: string, mode: CacheMode): Promise<ResultCache> {
   if (mode === "off") return new ResultCache(null, new Map());
-  const path = join(cacheDirectory(projectRoot), "results.json");
-  const entries = mode === "use" ? await readEntries(path) : new Map<string, StoredOutcome>();
-  return new ResultCache(path, entries);
+  const dir = cacheDirectory(projectRoot);
+  const shard = join(dir, "results", `${process.pid}.json`);
+  const entries = mode === "use" ? await readAllEntries(dir) : new Map<string, StoredOutcome>();
+  return new ResultCache(shard, entries);
+}
+
+async function readAllEntries(dir: string): Promise<Map<string, StoredOutcome>> {
+  const merged = new Map<string, StoredOutcome>();
+  const shards = await readdir(join(dir, "results")).catch(() => []);
+  for (const name of shards.filter((file) => file.endsWith(".json"))) {
+    for (const [key, value] of await readEntries(join(dir, "results", name)))
+      merged.set(key, value);
+  }
+  return merged;
 }
 
 export function cacheDirectory(projectRoot: string): string {

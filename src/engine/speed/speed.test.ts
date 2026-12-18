@@ -2,7 +2,7 @@ import { test, expect, describe, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { parsedCli } from "../../cli/options.ts";
 import { prepareMutationRun } from "../../cli/run/prepare.ts";
 import { mutationSite } from "../../mutations/types.ts";
@@ -10,7 +10,8 @@ import { mutationSpan } from "../ast/span.ts";
 import { executeMutations } from "../run/execute.ts";
 import { computeTimeoutMs } from "../run/timeout.ts";
 import { fromStored } from "../score/result.ts";
-import { coverageArgv, selectedTestCommand, testPositionals } from "./bun-args.ts";
+import { bailCommand, coverageArgv, selectedTestCommand, testPositionals } from "./bun-args.ts";
+import { MemoryGate } from "./budget/budget.ts";
 import { cacheDirectory, loadResultCache, ResultCache } from "./cache.ts";
 import { collectCoverage, isBunTestCommand } from "./coverage-index/collect.ts";
 import { CoverageIndex } from "./coverage-index/index.ts";
@@ -182,8 +183,32 @@ describe("loadResultCache", () => {
       expect(cache.lookup("anything")).toBeNull();
       cache.remember("k", { status: "survived" });
       await cache.flush();
-      const saved = await Bun.file(join(dir, "results.json")).text();
+      const saved = await Bun.file(join(dir, "results", `${process.pid}.json`)).text();
       expect(JSON.parse(saved).entries.k).toEqual({ status: "survived" });
+    } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("loadResultCache", () => {
+  test("shards from different writers are merged on read", async () => {
+    const root = tempProject();
+    try {
+      const dir = join(cacheDirectory(root), "results");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "111.json"),
+        JSON.stringify({ version: 1, entries: { a: { status: "survived" } } }),
+      );
+      writeFileSync(
+        join(dir, "222.json"),
+        JSON.stringify({ version: 1, entries: { b: { status: "killed", exitCode: 1 } } }),
+      );
+      const cache = await loadResultCache(root, "use");
+      expect(cache.lookup("a")).toEqual({ status: "survived" });
+      expect(cache.lookup("b")).toEqual({ status: "killed", exitCode: 1 });
     } finally {
       rmSync(cacheDirectory(root), { recursive: true, force: true });
       rmSync(root, { recursive: true, force: true });
@@ -207,7 +232,7 @@ describe("ResultCache", () => {
       const bad = new ResultCache(blocked, new Map());
       bad.remember("k", { status: "survived" });
       await expect(bad.flush()).rejects.toBeDefined();
-      const path = join(cacheDirectory(root), "results.json");
+      const path = join(cacheDirectory(root), "results", "other-writer.json");
       const good = new ResultCache(path, new Map());
       good.remember("k", { status: "survived" });
       await good.flush();
@@ -420,6 +445,68 @@ describe("executeMutations", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("a failing test command is reported as killed", async () => {
+    const root = tempProject();
+    try {
+      const filePath = join(root, "target.ts");
+      await Bun.write(filePath, "a\nb\n");
+      const results = await Effect.runPromise(
+        executeMutations({
+          sites: [site(filePath, 0, 1)],
+          filePath,
+          originalSource: "a\nb\n",
+          testCommand: ["false"],
+          timeoutMs: 5000,
+          onProgress: () => undefined,
+          projectRoot: root,
+        }),
+      );
+      expect(results[0]?.outcome.status).toBe("killed");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a worker with no memory capacity fails the run", async () => {
+    const root = tempProject();
+    try {
+      const filePath = join(root, "target.ts");
+      await Bun.write(filePath, "a\nb\n");
+      const gate = new MemoryGate({
+        perWorkerKb: 1024,
+        reserveKb: Number.MAX_SAFE_INTEGER,
+        maxWaitMs: 1,
+      });
+      const exit = await Effect.runPromiseExit(
+        executeMutations({
+          sites: [site(filePath, 0, 1)],
+          filePath,
+          originalSource: "a\nb\n",
+          testCommand: ["true"],
+          timeoutMs: 5000,
+          onProgress: () => undefined,
+          projectRoot: root,
+          gate,
+        }),
+      );
+      expect(Exit.isFailure(exit)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("bailCommand", () => {
+  test("a separator keeps later tokens as arguments", () => {
+    expect(bailCommand(["bun", "test", "--", "a.test.ts"])).toEqual([
+      "bun",
+      "test",
+      "--bail=1",
+      "--",
+      "a.test.ts",
+    ]);
+  });
 });
 
 describe("parseLcov", () => {
@@ -521,7 +608,7 @@ describe("buildPlan", () => {
         command: ["bun", "test", "--bail=1", "a.test.ts"],
         timeoutMs: computeTimeoutMs(400, 2),
         uncovered: false,
-        key: expect.any(String),
+        key: expect.stringMatching(/^[0-9a-f]{64}$/),
       });
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -629,7 +716,8 @@ describe("prepareMutationRun", () => {
         concurrency: 1,
       });
       const prepared = await Effect.runPromise(prepareMutationRun(opts));
-      expect(prepared).toEqual([0, expect.any(CoverageIndex)]);
+      expect(prepared[0]).toBe(0);
+      expect(Object.keys(prepared[1]?.snapshot().lines() ?? {})).toContain("src/target.ts");
     } finally {
       cwd.mockRestore();
       rmSync(root, { recursive: true, force: true });

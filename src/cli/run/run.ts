@@ -32,8 +32,9 @@ import type { MutationResult } from "../../engine/run/execute.ts";
 import type { FileError } from "../../engine/io/file-ops.ts";
 import { coverageSuffix, formatReport, indentTestOutput } from "../../engine/score/report.ts";
 import { emitOutput, filterReportedViolations } from "./output.ts";
-import { MemoryGate } from "../../engine/speed/budget/budget.ts";
+import { MemoryGate, splitWorkers } from "../../engine/speed/budget/budget.ts";
 import { loadResultCache, type ResultCache } from "../../engine/speed/cache.ts";
+import { killActiveProcesses } from "../../engine/run/runner.ts";
 import { computeTimeoutMs } from "../../engine/run/timeout.ts";
 import { prepareMutationRun, type PreparedRun } from "./prepare.ts";
 import { fatalOutcome } from "../../engine/score/exit-code.ts";
@@ -121,9 +122,23 @@ export function buildMultiFileProgram(
     const cache = yield* Effect.promise(() =>
       loadResultCache(process.cwd(), opts.noCache ? "refresh" : "use"),
     );
-    for (const key of targetKeys) {
-      yield* mutateOneFile(opts, key, prepared, cache, gate, agg, targetKeys.length === 1);
-    }
+    const admitted = yield* Effect.promise(() => gate.admit(opts.concurrency));
+    const [filesAtOnce, workersPerFile] = splitWorkers(admitted, targetKeys.length);
+    yield* Effect.all(
+      targetKeys.map((key) =>
+        mutateOneFile(
+          opts,
+          key,
+          prepared,
+          cache,
+          gate,
+          workersPerFile,
+          agg,
+          targetKeys.length === 1,
+        ),
+      ),
+      { concurrency: filesAtOnce },
+    );
     return agg;
   });
 }
@@ -134,6 +149,7 @@ function mutateOneFile(
   prepared: PreparedRun,
   cache: ResultCache,
   gate: MemoryGate,
+  workersPerFile: number,
   agg: AggregatedRun,
   singleTarget: boolean,
 ): Effect.Effect<void, FileError | ScanError> {
@@ -155,7 +171,7 @@ function mutateOneFile(
       testCommand: opts.testCommand,
       timeoutMs,
       onProgress,
-      concurrency: opts.concurrency,
+      concurrency: workersPerFile,
       projectRoot: process.cwd(),
       timeoutFactor: opts.timeoutFactor,
       cache,
@@ -248,6 +264,7 @@ export { emitOutput, filterReportedViolations };
 
 export function registerMutationInterrupt(fiber: Fiber.RuntimeFiber<AggregatedRun, unknown>): void {
   process.on("SIGINT", () => {
+    killActiveProcesses();
     if (fiber.unsafePoll() !== null) return;
     Effect.runFork(Fiber.interrupt(fiber));
   });

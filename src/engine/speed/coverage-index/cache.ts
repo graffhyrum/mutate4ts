@@ -32,16 +32,23 @@ export async function loadCoverageCache(
   projectRoot: string,
   command: readonly string[],
 ): Promise<CoverageIndex | null> {
-  const path = join(cacheDirectory(projectRoot), "coverage.json");
-  const file = Bun.file(path);
-  if (!(await file.exists())) return null;
-  const parsed = parseCoverageDocument(await file.text());
-  if (parsed instanceof type.errors) return null;
-  if (parsed.key !== (await coverageKey(projectRoot, command))) return null;
-  return CoverageIndex.fromSnapshot(
-    projectRoot,
-    new CoverageSnapshot(parsed.lines, parsed.durations),
-  );
+  const dir = cacheDirectory(projectRoot);
+  const key = await coverageKey(projectRoot, command);
+  const shards = await readdir(join(dir, "coverage")).catch(() => []);
+  const paths = shards
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => join(dir, "coverage", name));
+  for (const path of paths) {
+    const file = Bun.file(path);
+    if (!(await file.exists())) continue;
+    const parsed = parseCoverageDocument(await file.text());
+    if (parsed instanceof type.errors || parsed.key !== key) continue;
+    return CoverageIndex.fromSnapshot(
+      projectRoot,
+      new CoverageSnapshot(parsed.lines, parsed.durations),
+    );
+  }
+  return null;
 }
 
 export async function saveCoverageCache(
@@ -49,8 +56,8 @@ export async function saveCoverageCache(
   command: readonly string[],
   index: CoverageIndex,
 ): Promise<void> {
-  const dir = cacheDirectory(projectRoot);
-  const path = join(dir, "coverage.json");
+  const dir = join(cacheDirectory(projectRoot), "coverage");
+  const path = join(dir, `${process.pid}.json`);
   const snapshot = index.snapshot();
   const body = JSON.stringify({
     version: VERSION,

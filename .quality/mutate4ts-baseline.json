@@ -3,7 +3,7 @@
   "files": {
     "src/cli/options.ts": 7,
     "src/cli/run/prepare.ts": 2,
-    "src/cli/run/run.ts": 5,
+    "src/cli/run/run.ts": 6,
     "src/engine/run/execute.ts": 53,
     "src/engine/run/runner.ts": 12,
     "src/engine/score/count.ts": 2,
@@ -14,7 +14,7 @@
     "src/engine/speed/bun-args.ts": 12,
     "src/engine/speed/cache.ts": 12,
     "src/engine/speed/coverage-index/cache.ts": 4,
-    "src/engine/speed/coverage-index/collect.ts": 14,
+    "src/engine/speed/coverage-index/collect.ts": 15,
     "src/engine/speed/coverage-index/discovery.ts": 20,
     "src/engine/speed/coverage-index/index.ts": 1,
     "src/engine/speed/sandbox.ts": 13,

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { admitWorkers, MemoryGate, MemorySnapshot, readMemorySnapshot } from "./budget.ts";
+import {
+  admitWorkers,
+  MemoryGate,
+  MemorySnapshot,
+  readMemorySnapshot,
+  splitWorkers,
+} from "./budget.ts";
 
 function snapshot(availableKb: number, cpus = 8): MemorySnapshot {
   return new MemorySnapshot(availableKb, availableKb * 2, cpus);
@@ -33,6 +39,31 @@ describe("admitWorkers", () => {
       }),
     ).toBe(1);
   });
+
+  test("a larger measured footprint lowers the admitted worker count", () => {
+    const input = {
+      requested: 32,
+      snapshot: new MemorySnapshot(4 * 1024 * 1024, 8 * 1024 * 1024, 32),
+      reserveKb: 2 * 1024 * 1024,
+    };
+    expect(admitWorkers({ ...input, perWorkerKb: 64 * 1024 })).toBe(32);
+    expect(admitWorkers({ ...input, perWorkerKb: 1024 * 1024 })).toBe(2);
+  });
+});
+
+describe("splitWorkers", () => {
+  test("files are spread when there are more of them than workers", () => {
+    expect(splitWorkers(8, 6)).toEqual([6, 1]);
+  });
+
+  test("workers are shared across files when there are few files", () => {
+    expect(splitWorkers(8, 2)).toEqual([2, 4]);
+  });
+
+  test("a low budget still admits one file and one worker", () => {
+    expect(splitWorkers(2, 6)).toEqual([2, 1]);
+    expect(splitWorkers(0, 3)).toEqual([1, 1]);
+  });
 });
 
 describe("MemoryGate", () => {
@@ -59,6 +90,7 @@ describe("MemoryGate", () => {
     await gate.acquire();
     gate.release();
     gate.release();
+    expect(await gate.admit(1)).toBe(1);
     await gate.acquire();
     gate.release();
   });
