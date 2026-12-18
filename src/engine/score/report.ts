@@ -1,4 +1,4 @@
-import { type MutationResult, type MutationOutcome } from "../run/execute.ts";
+import { type MutationResult, type MutationOutcome } from "./result.ts";
 
 function formatReport(results: readonly MutationResult[]) {
   const lines = results.map(formatResult);

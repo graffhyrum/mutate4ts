@@ -1,7 +1,8 @@
 import { availableParallelism } from "node:os";
 import { test, expect, describe, spyOn } from "bun:test";
 import { CliExit } from "../exit.ts";
-import { parseCliOptions, parsedCli, validateCliContract, exitWithJsonError } from "./options.ts";
+import { parseCliOptions, parsedCli, validateCliContract } from "./options.ts";
+import { exitWithJsonError } from "./error.ts";
 import { UsageError } from "../../file-contract/paths/path-key.ts";
 
 function argv(...args: string[]) {

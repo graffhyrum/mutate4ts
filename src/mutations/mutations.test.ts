@@ -1,5 +1,6 @@
 import { test, expect, describe } from "bun:test";
-import { mutationSpan, parseSourceFile } from "../engine/ast/span.ts";
+import { mutationSpan } from "../engine/ast/span.ts";
+import { parseSourceFile } from "../engine/ast/traverse.ts";
 import { findAllMutations } from "./registry.ts";
 import { mutationSite } from "./types.ts";
 

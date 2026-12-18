@@ -1,4 +1,4 @@
-import type { GateOutcome } from "../gate-plan.ts";
+import type { GateOutcome } from "../outcome.ts";
 import { notRunText } from "./render.ts";
 import type { WritableTarget } from "../reporter.ts";
 

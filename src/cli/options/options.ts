@@ -1,8 +1,9 @@
 import { availableParallelism } from "node:os";
-import { normalizeBaselineKey, UsageError } from "../../file-contract/paths/path-key.ts";
+import { normalizeBaselineKey } from "../../file-contract/paths/path-key.ts";
 import { USAGE } from "../usage.ts";
 import { CliExit } from "../exit.ts";
 import { ParsedCli } from "./parsed-cli.ts";
+import { exitWithUsage, UsageError } from "./error.ts";
 
 export { ParsedCli, parsedCli } from "./parsed-cli.ts";
 
@@ -187,22 +188,6 @@ function showHelp(): never {
   throw new CliExit(0);
 }
 
-function exitWithUsage(message: string): never {
-  throw new CliExit(reportCliError(message, false));
-}
-
-export function exitWithJsonError(message: string): never {
-  throw new CliExit(reportCliError(message, true));
-}
-
-export function reportCliError(message: string, json: boolean) {
-  console.error(json ? `Error: ${message}` : `Error: ${message}\n`);
-
-  if (!json) console.error(USAGE);
-
-  return 2;
-}
-
 export function validateCliContract(opts: ParsedCli) {
   if (opts.seed) {
     if (opts.updateBaseline)
@@ -221,5 +206,3 @@ export function validateCliContract(opts: ParsedCli) {
     throw new UsageError("--files-from and --renames-from cannot both read stdin");
   }
 }
-
-export { exitWithUsage, UsageError };

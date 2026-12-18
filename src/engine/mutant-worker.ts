@@ -3,7 +3,7 @@ import type { MutationSite } from "../mutations/registry.ts";
 import { applyMutation } from "./ast/apply.ts";
 import { MutationResult } from "./score/result.ts";
 import { restoreFile, writeMutant } from "./speed/work.ts";
-import type { ResultCache } from "./speed/cache.ts";
+import type { ResultCache } from "./speed/cache/cache.ts";
 import { createSandbox } from "./speed/sandbox.ts";
 import type { ProjectSandbox } from "./speed/sandbox.ts";
 import { runTest } from "./run/runner.ts";

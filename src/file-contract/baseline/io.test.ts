@@ -2,13 +2,8 @@ import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  readBaselineFile,
-  applyRenamesInMemory,
-  serializeBaseline,
-  writeBaselineIfChanged,
-  buildSeedBaseline,
-} from "./document.ts";
+import { readBaselineFile, writeBaselineIfChanged } from "./document.ts";
+import { applyRenamesInMemory, serializeBaseline, buildSeedBaseline } from "./transform.ts";
 import { readPathLines, readRenamePairs } from "../paths/read-inputs.ts";
 import { buildUpdatedBaseline } from "./update.ts";
 import { UsageError } from "../paths/path-key.ts";

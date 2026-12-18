@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  admitWorkers,
-  MemoryGate,
-  MemorySnapshot,
-  readMemorySnapshot,
-  splitWorkers,
-} from "./budget.ts";
+import { admitWorkers, MemorySnapshot, readMemorySnapshot } from "./memory.ts";
+import { MemoryGate, splitWorkers } from "./budget.ts";
 
 function snapshot(availableKb: number, cpus = 8) {
   return new MemorySnapshot(availableKb, availableKb * 2, cpus);

@@ -1,5 +1,5 @@
-import type { GateOutcome } from "../gate-plan.ts";
-import type { StepRowState, StepStatus, StepTerminalStatus } from "../step-result.ts";
+import type { StepRowState, StepStatus } from "../step-result.ts";
+import { formatDuration, nsToMs, statusGlyph } from "./format.ts";
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const ANSI_RESET = "\x1b[0m";
@@ -78,19 +78,6 @@ export function notRunText(count: number, status: "cancelled" | "skipped") {
   return `${count} check${count === 1 ? "" : "s"} ${status}`;
 }
 
-export function formatSummaryLine(outcome: GateOutcome, stepCount: number) {
-  const passedCount = outcome.steps.filter((step) => step.status === "passed").length;
-  const totalCount = outcome.steps.length > 0 ? outcome.steps.length : stepCount;
-  const duration = formatDuration(outcome.totalDurationMs);
-
-  if (outcome.ok) return `vet: ${passedCount}/${totalCount} checks passed (${duration})`;
-
-  if (outcome.reason === "aborted")
-    return `vet: aborted (${passedCount}/${totalCount} passed, ${duration})`;
-
-  return `vet: ${outcome.failures.length} failed, ${passedCount}/${totalCount} passed (${duration})`;
-}
-
 function formatLiveHeader(rows: readonly StepRowState[], elapsedMs: number) {
   const doneCount = rows.filter(
     (row) => row.status !== "pending" && row.status !== "running",
@@ -116,36 +103,6 @@ function rowDetail(row: StepRowState, currentNs: number) {
     return formatDuration(nsToMs(currentNs - (row.startedAtNs ?? currentNs)));
 
   return formatDuration(row.durationMs ?? 0);
-}
-
-export function statusGlyph(status: StepTerminalStatus) {
-  switch (status) {
-    case "passed":
-      return "✓";
-    case "failed":
-      return "✗";
-    case "cancelled":
-      return "⊘";
-    case "skipped":
-      return "·";
-  }
-}
-
-export function formatDuration(ms: number) {
-  const clamped = Number.isFinite(ms) && ms > 0 ? ms : 0;
-  const roundedMs = Math.round(clamped);
-
-  if (roundedMs < 1000) return `${roundedMs}ms`;
-
-  if (clamped < 60_000) return `${(clamped / 1000).toFixed(2)}s`;
-
-  const totalSeconds = Math.floor(clamped / 1000);
-
-  return `${Math.floor(totalSeconds / 60)}m ${String(totalSeconds % 60).padStart(2, "0")}s`;
-}
-
-export function nsToMs(ns: number) {
-  return ns <= 0 ? 0 : ns / 1_000_000;
 }
 
 function colorForStatus(status: StepStatus) {

@@ -5,7 +5,7 @@ import { applyMutation } from "../ast/apply.ts";
 import { FileError, RestoreError } from "../io/file-ops.ts";
 import { computeTimeoutMs } from "../run/timeout.ts";
 import { selectedTestCommand } from "./bun-args.ts";
-import { hashContent, mutantKey } from "./cache.ts";
+import { hashContent, mutantKey } from "./cache/hash.ts";
 import type { CoverageIndex } from "./coverage-index/index.ts";
 
 export type PlanInput = {

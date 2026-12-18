@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { formatReport, indentTestOutput } from "./report.ts";
-import { mutationResult, type MutationOutcome } from "../run/execute.ts";
+import { mutationResult, type MutationOutcome } from "./result.ts";
 import { mutationSpan } from "../ast/span.ts";
 import { mutationSite } from "../../mutations/types.ts";
 

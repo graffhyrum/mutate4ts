@@ -1,12 +1,12 @@
-import { allowedCount } from "../baseline/document.ts";
+import { allowedCount } from "../baseline/transform.ts";
 import { comparePath } from "../paths/path-key.ts";
+import type { BaselineDocument } from "./types.ts";
 import {
   QUALITY_REPORT_SCHEMA,
   tallyReportFiles,
-  type BaselineDocument,
   type QualityReport,
   type QualityReportFile,
-} from "./types.ts";
+} from "./quality.ts";
 
 export function buildQualityReport(
   violationsByFile: Map<string, number>,

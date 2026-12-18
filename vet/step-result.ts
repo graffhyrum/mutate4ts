@@ -1,24 +1,9 @@
-export const EXIT_CODES = {
-  ok: 0,
-  invalidPlan: 2,
-  unexpectedError: 1,
-  aborted: 130,
-  spawnError: 127,
-} as const;
-
-export type InterruptSignal = "SIGINT" | "SIGTERM";
-
-export function signalExitCode(signal: InterruptSignal) {
-  return signal === "SIGINT" ? 130 : 143;
-}
-
-export type StepOutcomeKind = "passed" | "failed" | "cancelled";
-
-export type StepTerminalStatus = StepOutcomeKind | "skipped";
-
-export type StepStatus = "pending" | "running" | StepTerminalStatus;
-
-export type StepKind = "prepare" | "concurrent";
+import {
+  type StepKind,
+  type StepOutcomeKind,
+  type StepStatus,
+  type StepTerminalStatus,
+} from "./status.ts";
 
 export class StepOutcome {
   readonly #kind: StepOutcomeKind;
@@ -192,12 +177,4 @@ export class StepRowState extends StepSummary {
   set durationMs(value: number | undefined) {
     this.#durationMs = value;
   }
-}
-
-export function toStepReport(result: StepReport | FailedStep) {
-  return new StepReport(result.id, result.label, result.status, result.durationMs);
-}
-
-export function toFailedStep(result: StepReport | FailedStep) {
-  return result instanceof FailedStep ? result : undefined;
 }

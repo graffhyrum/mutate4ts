@@ -1,13 +1,8 @@
 import { test, expect, describe } from "bun:test";
-import {
-  countSurvivors,
-  createAggregatedRun,
-  hasMutationError,
-  mergeResults,
-  mutationToolExitCode,
-  recordFileResults,
-} from "./count.ts";
-import { mutationResult, type MutationOutcome } from "../run/execute.ts";
+import { countSurvivors, createAggregatedRun, mergeResults, recordFileResults } from "./count.ts";
+import { hasMutationError } from "./count.ts";
+import { mutationToolExitCode } from "./exit-code.ts";
+import { mutationResult, type MutationOutcome } from "./result.ts";
 import { mutationSpan } from "../ast/span.ts";
 import { mutationSite } from "../../mutations/types.ts";
 

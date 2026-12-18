@@ -1,7 +1,9 @@
-import type { GateEvent, GateOutcome } from "./gate-plan.ts";
+import type { GateEvent } from "./event.ts";
+import type { GateOutcome } from "./outcome.ts";
 import { StepRowState, type StepSummary } from "./step-result.ts";
 import { writeFailures, writeNotRunSummary } from "./support/failures.ts";
-import { formatSummaryLine, formatTtyFrame, statusGlyph } from "./support/render.ts";
+import { formatTtyFrame } from "./support/render.ts";
+import { formatSummaryLine, statusGlyph } from "./support/format.ts";
 
 const CURSOR_HIDE = "\x1b[?25l";
 const CURSOR_SHOW = "\x1b[?25h";

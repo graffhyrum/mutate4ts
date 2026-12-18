@@ -1,5 +1,5 @@
 import type { MutationSite } from "../../mutations/registry.ts";
-import type { StoredOutcome } from "../speed/cache.ts";
+import type { StoredOutcome } from "../speed/cache/cache.ts";
 
 export type MutationOutcome =
   | { readonly status: "killed"; readonly exitCode: number }

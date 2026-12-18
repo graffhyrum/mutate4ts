@@ -2,12 +2,8 @@ import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  allowedCount,
-  assertBaselineAbsent,
-  assertBaselinePresent,
-  pruneMissingKeys,
-} from "./document.ts";
+import { assertBaselineAbsent, assertBaselinePresent } from "./document.ts";
+import { allowedCount, pruneMissingKeys } from "./transform.ts";
 import { baselineFiles } from "../report/types.ts";
 
 describe("baseline assert helpers", () => {

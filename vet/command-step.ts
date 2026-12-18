@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { EXIT_CODES, StepOutcome, type InterruptSignal } from "./step-result.ts";
+import { EXIT_CODES, type InterruptSignal } from "./exit-codes.ts";
+import { StepOutcome } from "./step-result.ts";
 import { StreamCapture, type StreamCaptureResult } from "./stream-capture.ts";
 
 const ROOT = join(import.meta.dir, "..");

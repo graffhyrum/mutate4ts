@@ -1,9 +1,64 @@
-import { formatQualityReportJson } from "../../file-contract/report/quality-report.ts";
-import type { QualityReport } from "../../file-contract/report/types.ts";
+import { writeBaselineIfChanged } from "../../file-contract/baseline/document.ts";
+import { buildSeedBaseline } from "../../file-contract/baseline/transform.ts";
+import { buildUpdatedBaseline } from "../../file-contract/baseline/update.ts";
+import { reportExitCode, type QualityReport } from "../../file-contract/report/quality.ts";
+import {
+  baselineWouldFail,
+  buildQualityReport,
+  formatQualityReportJson,
+} from "../../file-contract/report/quality-report.ts";
+import type { BaselineDocument } from "../../file-contract/report/types.ts";
+import type { AggregatedRun } from "../../engine/score/count.ts";
+import { mutationToolExitCode } from "../../engine/score/exit-code.ts";
 import { coverageSuffix, formatReport, indentTestOutput } from "../../engine/score/report.ts";
 import type { MutationResult } from "../../engine/score/result.ts";
-import type { AggregatedRun } from "../../engine/score/count.ts";
 import type { ParsedCli } from "../options/options.ts";
+
+export async function finalizeRun(
+  opts: ParsedCli,
+  baseline: BaselineDocument | null,
+  isFullScan: boolean,
+  agg: AggregatedRun,
+  targetKeys: readonly string[],
+) {
+  const selectedKeys = new Set(targetKeys);
+  const reported = filterReportedViolations(agg.violationsByFile, selectedKeys);
+  const toolCode = mutationToolExitCode(agg.allResults);
+
+  if (opts.seed) {
+    const seedDoc = buildSeedBaseline(reported);
+
+    await writeBaselineIfChanged(opts.baselinePath, seedDoc);
+
+    const report = buildQualityReport(reported, seedDoc, toolCode);
+    const exitCode = toolCode >= 3 ? 3 : 0;
+
+    emitOutput(opts, { ...report, exitCode, ok: exitCode === 0 }, agg, targetKeys);
+
+    return exitCode;
+  }
+
+  const report = buildQualityReport(reported, baseline, toolCode);
+  const failsBaseline = baselineWouldFail(reported, baseline, selectedKeys);
+
+  if (opts.updateBaseline) {
+    if (failsBaseline) {
+      emitOutput(opts, { ...report, exitCode: 1, ok: false }, agg, targetKeys);
+
+      return 1;
+    }
+
+    if (baseline) {
+      const updated = await buildUpdatedBaseline(baseline, reported, selectedKeys, isFullScan);
+
+      await writeBaselineIfChanged(opts.baselinePath, updated);
+    }
+  }
+
+  emitOutput(opts, report, agg, targetKeys);
+
+  return reportExitCode(report);
+}
 
 export function filterReportedViolations(
   violations: Map<string, number>,

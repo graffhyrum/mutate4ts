@@ -1,5 +1,5 @@
 import { Cause } from "effect";
-import type { MutationOutcome, MutationResult } from "../run/execute.ts";
+import type { MutationOutcome, MutationResult } from "./result.ts";
 import { RestoreError } from "../io/file-ops.ts";
 import { describeFailure } from "../io/describe-failure.ts";
 
@@ -53,6 +53,6 @@ export function fatalMessage(outcome: FatalOutcome) {
   return outcome.message;
 }
 
-export { exitCodeFor, fatalOutcome };
+export { exitCodeFor, exitCodeFor as mutationToolExitCode, fatalOutcome };
 
 export type { FatalOutcome };

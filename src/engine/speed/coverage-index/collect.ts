@@ -1,7 +1,8 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { BaselineFailedError, SpawnError } from "../../io/baseline.ts";
-import { killActiveProcesses, runTest } from "../../run/runner.ts";
+import { killActiveProcesses } from "../../run/timeout.ts";
+import { runTest } from "../../run/runner.ts";
 import { coverageArgv } from "../bun-args.ts";
 import { MemoryGate } from "../budget/budget.ts";
 import { createSandbox, type ProjectSandbox } from "../sandbox.ts";

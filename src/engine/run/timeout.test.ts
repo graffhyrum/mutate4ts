@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { computeTimeoutMs } from "./timeout.ts";
+import { computeTimeoutMs, killProcessGroup, withTimeout } from "./timeout.ts";
 import { runTestCommand } from "./runner.ts";
 
 describe("computeTimeoutMs", () => {
@@ -23,5 +23,17 @@ describe("computeTimeoutMs", () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.timedOut).toBe(false);
+  });
+});
+
+describe("withTimeout", () => {
+  test("a pending source resolves to undefined at the deadline", async () => {
+    expect(await withTimeout(new Promise<number>(() => {}), 5)).toBeUndefined();
+  });
+});
+
+describe("killProcessGroup", () => {
+  test("the default kill ignores a missing process group", () => {
+    expect(() => killProcessGroup(2147483647)).not.toThrow();
   });
 });

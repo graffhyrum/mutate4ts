@@ -1,4 +1,4 @@
-import type { MutationOutcome, MutationResult } from "../run/execute.ts";
+import type { MutationResult } from "./result.ts";
 
 export class AggregatedRun {
   readonly #violationsByFile = new Map<string, number>();
@@ -53,22 +53,3 @@ export function countSurvivors(results: readonly MutationResult[]) {
 export function hasMutationError(results: readonly MutationResult[]) {
   return results.some((r) => r.outcome.status === "error");
 }
-
-export function mutationToolExitCode(results: readonly MutationResult[]) {
-  let code: 0 | 1 | 3 = 0;
-
-  for (const r of results) {
-    const mapped = OUTCOME_EXIT[r.outcome.status];
-
-    if (mapped > code) code = mapped;
-  }
-
-  return code;
-}
-
-const OUTCOME_EXIT: Record<MutationOutcome["status"], 0 | 1 | 3> = {
-  killed: 0,
-  survived: 1,
-  timeout: 0,
-  error: 3,
-};

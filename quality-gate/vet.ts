@@ -3,7 +3,14 @@ import { GateStep } from "../vet/gate-plan.ts";
 import { runGate } from "../vet/gate-runner.ts";
 import { Reporter } from "../vet/reporter.ts";
 import { attachOsSignals, ttySize } from "../vet/support/signals.ts";
-import type { FailedStep, StepOutcome } from "../vet/step-result.ts";
+import type { FailedStep } from "../vet/step-result.ts";
+import {
+  VET_ACTIVE_ENV,
+  preflight,
+  recursionBlock,
+  type StepRun,
+  type VetStep,
+} from "./vet-plan.ts";
 
 const HELP = `Usage: bun run vet [--quiet]
 
@@ -13,26 +20,8 @@ Run the quality gates, overlapping independent checks.
   -h, --help    Show this help
 `;
 
-export const VET_ACTIVE_ENV = "VET_ACTIVE_STEP";
-const BUN_BUILTINS = new Set(["run", "test", "check", "x", "audit", "build", "fmt"]);
 const writeStdout = process.stdout.write.bind(process.stdout);
 const writeStderr = process.stderr.write.bind(process.stderr);
-
-export type VetStep = {
-  readonly id: string;
-  readonly label: string;
-  readonly argv: readonly string[];
-  readonly phase: "prepare" | "concurrent";
-  readonly after: readonly string[];
-  readonly rule: string;
-  readonly fix: string;
-};
-
-export type StepRun = (
-  id: string,
-  argv: readonly string[],
-  signal: AbortSignal,
-) => Promise<StepOutcome>;
 
 const steps: readonly VetStep[] = [
   {
@@ -122,19 +111,6 @@ export function stepRows() {
   return steps.map((step) => [step.label, ...step.argv]);
 }
 
-export function recursionBlock(
-  args: readonly string[],
-  env: Readonly<Record<string, string | undefined>>,
-) {
-  const active = env[VET_ACTIVE_ENV];
-
-  if (active === undefined || active === "") return null;
-
-  return `vet: recursive invocation inside "${active}" (args: ${
-    args.slice(2).join(" ") || "(none)"
-  }). Check package.json scripts shadowing a bun subcommand.`;
-}
-
 export async function main(
   argv: readonly string[],
   writeOut: (text: string) => void = writeStdout,
@@ -149,20 +125,6 @@ export async function main(
   }
 
   return runMain(argv, runStep, writeOut, writeErr);
-}
-
-export function preflight(plan: readonly VetStep[]) {
-  for (const step of plan) {
-    const sub = step.argv[1];
-
-    if (step.argv[0] !== "bun" || sub === undefined || sub === "run") continue;
-
-    if (BUN_BUILTINS.has(sub)) continue;
-
-    return `vet: bun has no built-in "${sub}" for step "${step.id}"; upgrade bun or update quality-gate/vet.ts`;
-  }
-
-  return null;
 }
 
 export async function runMain(

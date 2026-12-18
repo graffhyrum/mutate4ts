@@ -3,11 +3,12 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { filterReportedViolations, emitOutput, finalizeRun, buildMultiFileProgram } from "./run.ts";
+import { buildMultiFileProgram } from "./run.ts";
+import { emitOutput, filterReportedViolations, finalizeRun } from "./output.ts";
 import { parsedCli, type ParsedCli } from "../options/options.ts";
 import { createAggregatedRun, mergeResults, recordFileResults } from "../../engine/score/count.ts";
 import { buildQualityReport } from "../../file-contract/report/quality-report.ts";
-import { mutationResult, type MutationOutcome } from "../../engine/run/execute.ts";
+import { mutationResult, type MutationOutcome } from "../../engine/score/result.ts";
 import { mutationSite } from "../../mutations/types.ts";
 import { mutationSpan } from "../../engine/ast/span.ts";
 

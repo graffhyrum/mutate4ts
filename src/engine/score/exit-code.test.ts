@@ -5,8 +5,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Cause, Effect, FiberId } from "effect";
-import { executeMutations, mutationResult } from "../run/execute.ts";
-import type { MutationOutcome } from "../run/execute.ts";
+import { executeMutations } from "../run/execute.ts";
+import { mutationResult, type MutationOutcome } from "./result.ts";
 import { mutationSpan } from "../ast/span.ts";
 import { mutationSite } from "../../mutations/types.ts";
 

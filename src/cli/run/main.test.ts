@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Fiber } from "effect";
 import { FileError } from "../../engine/io/file-ops.ts";
-import * as baselineDoc from "../../file-contract/baseline/document.ts";
+import * as baselineTransform from "../../file-contract/baseline/transform.ts";
 import * as cliRun from "./run.ts";
-import { registerMutationInterrupt, runFromArgv, runMain, runScanMode } from "./run.ts";
+import { runFromArgv, runMain } from "./run.ts";
+import { registerMutationInterrupt } from "./interrupt.ts";
+import { runScanMode } from "./scan-mode.ts";
 import { main } from "../../index.ts";
 import { parsedCli, type ParsedCli } from "../options/options.ts";
 import { scanFile } from "../../engine/run/scan.ts";
@@ -213,7 +215,7 @@ describe("cli-run entrypoints", () => {
 
     process.chdir(dir);
 
-    const apply = spyOn(baselineDoc, "applyRenamesInMemory");
+    const apply = spyOn(baselineTransform, "applyRenamesInMemory");
 
     try {
       await runMain(
@@ -364,7 +366,7 @@ describe("cli-run entrypoints", () => {
 
     process.chdir(dir);
 
-    const apply = spyOn(baselineDoc, "applyRenamesInMemory");
+    const apply = spyOn(baselineTransform, "applyRenamesInMemory");
 
     try {
       await runMain(

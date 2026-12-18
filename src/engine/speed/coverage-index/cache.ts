@@ -1,7 +1,8 @@
 import { lstat, mkdir, readdir, rename } from "node:fs/promises";
 import { basename, extname, join, sep } from "node:path";
 import { type } from "arktype";
-import { cacheDirectory, hashContent } from "../cache.ts";
+import { cacheDirectory } from "../cache/cache.ts";
+import { hashContent } from "../cache/hash.ts";
 import { CoverageIndex, CoverageSnapshot } from "./index.ts";
 
 const VERSION = 1;

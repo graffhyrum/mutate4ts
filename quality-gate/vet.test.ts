@@ -1,27 +1,17 @@
 import { expect, test } from "bun:test";
-import { GateEvent, GateOutcome, GateStep, validateStepGraph } from "../vet/gate-plan.ts";
+import { GateStep, validateStepGraph } from "../vet/gate-plan.ts";
+import { GateEvent } from "../vet/event.ts";
+import { GateOutcome } from "../vet/outcome.ts";
 import { runGate } from "../vet/gate-runner.ts";
 import { Reporter, type WritableTarget } from "../vet/reporter.ts";
-import {
-  EXIT_CODES,
-  FailedStep,
-  StepOutcome,
-  StepReport,
-  StepSummary,
-} from "../vet/step-result.ts";
+import { EXIT_CODES } from "../vet/exit-codes.ts";
+import { FailedStep, StepOutcome, StepReport, StepSummary } from "../vet/step-result.ts";
 import { StreamCapture } from "../vet/stream-capture.ts";
 import { writeFailures } from "../vet/support/failures.ts";
-import { formatDuration, formatSummaryLine, statusGlyph } from "../vet/support/render.ts";
+import { formatDuration, formatSummaryLine, statusGlyph } from "../vet/support/format.ts";
 import { attachOsSignals } from "../vet/support/signals.ts";
-import {
-  preflight,
-  recursionBlock,
-  runMain,
-  runVet,
-  stepRows,
-  VET_ACTIVE_ENV,
-  type VetStep,
-} from "./vet.ts";
+import { runMain, runVet, stepRows } from "./vet.ts";
+import { preflight, recursionBlock, VET_ACTIVE_ENV, type VetStep } from "./vet-plan.ts";
 
 const labels = [
   "fmt",

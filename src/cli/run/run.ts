@@ -1,28 +1,16 @@
 #!/usr/bin/env bun
 import { Effect, Exit } from "effect";
-import {
-  parseCliOptions,
-  reportCliError,
-  validateCliContract,
-  type ParsedCli,
-} from "../options/options.ts";
+import { parseCliOptions, validateCliContract, type ParsedCli } from "../options/options.ts";
+import { reportCliError } from "../options/error.ts";
 import { UsageError } from "../../file-contract/paths/path-key.ts";
 import { CliExit } from "../exit.ts";
 import {
   assertBaselineAbsent,
   assertBaselinePresent,
-  applyRenamesInMemory,
-  buildSeedBaseline,
   readBaselineFile,
-  writeBaselineIfChanged,
 } from "../../file-contract/baseline/document.ts";
-import type { BaselineDocument } from "../../file-contract/report/types.ts";
-import { buildUpdatedBaseline } from "../../file-contract/baseline/update.ts";
+import { applyRenamesInMemory } from "../../file-contract/baseline/transform.ts";
 import { readRenamePairs } from "../../file-contract/paths/read-inputs.ts";
-import {
-  baselineWouldFail,
-  buildQualityReport,
-} from "../../file-contract/report/quality-report.ts";
 import { resolveFileSelection } from "../targeting.ts";
 import { scanFile, readFile } from "../../engine/run/scan.ts";
 import type { ScanError } from "../../engine/run/scan.ts";
@@ -30,27 +18,21 @@ import type { BaselineFailedError, SpawnError } from "../../engine/io/baseline.t
 import { drainMutationRuns, executeMutations } from "../../engine/run/execute.ts";
 import type { FileError } from "../../engine/io/file-ops.ts";
 import { formatReport } from "../../engine/score/report.ts";
-import {
-  defaultProgress,
-  emitOutput,
-  filterReportedViolations,
-  verboseProgress,
-} from "./output.ts";
+import { defaultProgress, finalizeRun, verboseProgress } from "./output.ts";
 import { registerMutationInterrupt } from "./interrupt.ts";
 import { MemoryGate, splitWorkers } from "../../engine/speed/budget/budget.ts";
-import { loadResultCache, type ResultCache } from "../../engine/speed/cache.ts";
-import { killActiveProcesses } from "../../engine/run/runner.ts";
+import { loadResultCache, type ResultCache } from "../../engine/speed/cache/cache.ts";
+import { killActiveProcesses } from "../../engine/run/timeout.ts";
 import { computeTimeoutMs } from "../../engine/run/timeout.ts";
 import { prepareMutationRun, type PreparedRun } from "./prepare.ts";
 import { runScanMode } from "./scan-mode.ts";
 import { fatalOutcome } from "../../engine/score/exit-code.ts";
 import {
   createAggregatedRun,
-  mutationToolExitCode,
   recordFileResults,
   type AggregatedRun,
 } from "../../engine/score/count.ts";
-import { reportExitCode, type QualityReport } from "../../file-contract/report/types.ts";
+import type { QualityReport } from "../../file-contract/report/quality.ts";
 
 export async function runFromArgv(
   argv: readonly string[],
@@ -230,55 +212,3 @@ function mutateOneFile(
     }
   });
 }
-
-export async function finalizeRun(
-  opts: ParsedCli,
-  baseline: BaselineDocument | null,
-  isFullScan: boolean,
-  agg: AggregatedRun,
-  targetKeys: readonly string[],
-) {
-  const selectedKeys = new Set(targetKeys);
-  const reported = filterReportedViolations(agg.violationsByFile, selectedKeys);
-  const toolCode = mutationToolExitCode(agg.allResults);
-
-  if (opts.seed) {
-    const seedDoc = buildSeedBaseline(reported);
-
-    await writeBaselineIfChanged(opts.baselinePath, seedDoc);
-
-    const report = buildQualityReport(reported, seedDoc, toolCode);
-    const exitCode = toolCode >= 3 ? 3 : 0;
-
-    emitOutput(opts, { ...report, exitCode, ok: exitCode === 0 }, agg, targetKeys);
-
-    return exitCode;
-  }
-
-  const report = buildQualityReport(reported, baseline, toolCode);
-  const failsBaseline = baselineWouldFail(reported, baseline, selectedKeys);
-
-  if (opts.updateBaseline) {
-    if (failsBaseline) {
-      emitOutput(opts, { ...report, exitCode: 1, ok: false }, agg, targetKeys);
-
-      return 1;
-    }
-
-    if (baseline) {
-      const updated = await buildUpdatedBaseline(baseline, reported, selectedKeys, isFullScan);
-
-      await writeBaselineIfChanged(opts.baselinePath, updated);
-    }
-  }
-
-  emitOutput(opts, report, agg, targetKeys);
-
-  return reportExitCode(report);
-}
-
-export { emitOutput, filterReportedViolations };
-
-export { registerMutationInterrupt };
-
-export { runScanMode } from "./scan-mode.ts";

@@ -1,12 +1,8 @@
 import { test, expect, describe } from "bun:test";
 import ts from "typescript";
-import {
-  parseSourceFile,
-  walkAst,
-  toMutationSpan,
-  extractOriginalText,
-  detectScriptKind,
-} from "./span.ts";
+import { toMutationSpan } from "./span.ts";
+import { parseSourceFile, walkAst, detectScriptKind } from "./traverse.ts";
+import { extractOriginalText } from "./position.ts";
 
 describe("parseSourceFile", () => {
   test("produces a valid SourceFile", () => {

@@ -13,7 +13,7 @@ import { computeTimeoutMs } from "../run/timeout.ts";
 import { fromStored } from "../score/result.ts";
 import { bailCommand, coverageArgv, selectedTestCommand, testPositionals } from "./bun-args.ts";
 import { MemoryGate } from "./budget/budget.ts";
-import { cacheDirectory, loadResultCache, ResultCache } from "./cache.ts";
+import { cacheDirectory, loadResultCache, ResultCache } from "./cache/cache.ts";
 import { collectCoverage, isBunTestCommand } from "./coverage-index/collect.ts";
 import { CoverageIndex } from "./coverage-index/index.ts";
 import { parseLcov } from "./coverage-index/lcov.ts";

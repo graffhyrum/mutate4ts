@@ -1,4 +1,4 @@
-import { signalExitCode } from "../step-result.ts";
+import { signalExitCode } from "../exit-codes.ts";
 
 export class SignalGuard {
   readonly #controller: AbortController;

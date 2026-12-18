@@ -2,15 +2,8 @@ import { test, expect, describe } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  isMissingProcess,
-  killActiveProcesses,
-  killProcessGroup,
-  runTest,
-  runTestCommand,
-  runTestCommandAsync,
-  withTimeout,
-} from "./runner.ts";
+import { runTest, runTestCommand, runTestCommandAsync } from "./runner.ts";
+import { isMissingProcess, killActiveProcesses, killProcessGroup, withTimeout } from "./timeout.ts";
 import { bailCommand } from "../speed/bun-args.ts";
 
 describe("runTestCommand", () => {

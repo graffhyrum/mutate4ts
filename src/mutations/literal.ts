@@ -1,5 +1,6 @@
 import ts from "typescript";
-import { toMutationSpan, getSpanPosition } from "../engine/ast/span.ts";
+import { toMutationSpan } from "../engine/ast/span.ts";
+import { getSpanPosition } from "../engine/ast/position.ts";
 import { adaptMutator, mutationSite } from "./types.ts";
 import type { MutatorDef } from "./types.ts";
 

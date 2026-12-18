@@ -4,13 +4,13 @@ import {
   buildQualityReport,
   formatQualityReportJson,
 } from "./quality-report.ts";
+import { QUALITY_REPORT_SCHEMA } from "./quality.ts";
 import {
-  QUALITY_REPORT_SCHEMA,
   reportFailedTotal,
   reportFileCount,
   reportFirstPath,
   reportViolationTotal,
-} from "./types.ts";
+} from "./stats.ts";
 
 describe("buildQualityReport", () => {
   test("a count within its baseline passes with the tool's exit code", () => {

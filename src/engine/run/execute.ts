@@ -2,15 +2,10 @@ import { Effect } from "effect";
 import { trackRun } from "../active-runs.ts";
 import { runPending } from "../mutant-worker.ts";
 import type { MutationSite } from "../../mutations/registry.ts";
-import {
-  fromStored,
-  MutationResult,
-  mutationResult,
-  uncoveredOutcome,
-  type MutationOutcome,
-} from "../score/result.ts";
+import { fromStored, MutationResult, uncoveredOutcome } from "../score/result.ts";
 import { MemoryGate } from "../speed/budget/budget.ts";
-import { hashContent, loadResultCache, type ResultCache } from "../speed/cache.ts";
+import { loadResultCache, type ResultCache } from "../speed/cache/cache.ts";
+import { hashContent } from "../speed/cache/hash.ts";
 import type { CoverageIndex } from "../speed/coverage-index/index.ts";
 import { buildPlan } from "../speed/work.ts";
 
@@ -112,7 +107,3 @@ function immediateResult(site: MutationSite, plan: Plan, cache: ResultCache) {
 }
 
 export { executeMutations };
-
-export { mutationResult, MutationResult };
-
-export type { MutationOutcome };

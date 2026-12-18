@@ -1,5 +1,5 @@
 import { Effect, Fiber } from "effect";
-import { killActiveProcesses } from "../../engine/run/runner.ts";
+import { killActiveProcesses } from "../../engine/run/timeout.ts";
 
 export function registerMutationInterrupt<A>(fiber: Fiber.RuntimeFiber<A, unknown>) {
   process.on("SIGINT", () => {

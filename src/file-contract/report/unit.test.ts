@@ -4,7 +4,7 @@ import { hasExplicitListExtension, isExcludedFromDiscovery } from "../paths/exte
 import { buildQualityReport, baselineWouldFail } from "./quality-report.ts";
 import { buildScopedKeys, resolveSelectionMode } from "../selection.ts";
 import { formatQualityReportJson } from "./quality-report.ts";
-import { reportExitCode, reportOk } from "./types.ts";
+import { reportExitCode, reportOk } from "./quality.ts";
 
 describe("file-contract units", () => {
   test("extension helpers", () => {
