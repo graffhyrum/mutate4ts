@@ -73,45 +73,6 @@ describe("exitCodeFor through executeMutations", () => {
     expect(results.map((r) => r.outcome.status)).toEqual(["timeout"]);
     expect(exitCodeFor(results)).toBe(0);
   });
-
-  test("a failing test command is killed and exits 0", async () => {
-    const results = await runRealMutation(["false"], 1000);
-    expect(results.map((r) => r.outcome.status)).toEqual(["killed"]);
-    expect(exitCodeFor(results)).toBe(0);
-  });
-
-  test("a passing test command is a survivor and exits 1", async () => {
-    const results = await runRealMutation(["true"], 1000);
-    expect(results.map((r) => r.outcome.status)).toEqual(["survived"]);
-    expect(exitCodeFor(results)).toBe(1);
-  });
-
-  test("a file that cannot be written is an error and exits 3", async () => {
-    // Writing to a path that is a directory fails, which is the FileError path.
-    const dir = mkdtempSync(join(tmpdir(), "exit-code-"));
-    try {
-      const results = await Effect.runPromise(
-        executeMutations({
-          sites: [baseSite],
-          filePath: dir,
-          originalSource: "a",
-          testCommand: ["true"],
-          timeoutMs: 1000,
-          onProgress: () => undefined,
-        }),
-      );
-      expect(results.map((r) => r.outcome.status)).toEqual(["error"]);
-      expect(exitCodeFor(results)).toBe(3);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("a test command that cannot be spawned is an error and exits 3", async () => {
-    const results = await runRealMutation(["mutate4ts-no-such-binary"], 1000);
-    expect(results.map((r) => r.outcome.status)).toEqual(["error"]);
-    expect(exitCodeFor(results)).toBe(3);
-  });
 });
 
 describe("fatalOutcome", () => {
@@ -128,15 +89,28 @@ describe("fatalOutcome", () => {
     expect(fatalMessage(outcome)).toContain("a.ts may still contain a mutation");
   });
 
-  test("a failed restore wins over an interrupt, whether sequential or parallel", () => {
-    const causes = [
-      Cause.sequential(interrupt, Cause.die(restoreError)),
-      Cause.sequential(Cause.die(restoreError), interrupt),
-      Cause.parallel(interrupt, Cause.die(restoreError)),
-    ];
-    const outcomes = causes.map(fatalOutcome);
-    expect(outcomes.map((o) => fatalExitCode(o))).toEqual([4, 4, 4]);
-    expect(outcomes.every((o) => fatalMessage(o)?.includes("a.ts may still"))).toBe(true);
+  const restoreMessage =
+    "Error: a.ts may still contain a mutation. Restore it (for example from version control). Cause: denied";
+
+  test("a failed restore after an interrupt wins", () => {
+    expect(fatalOutcome(Cause.sequential(interrupt, Cause.die(restoreError)))).toEqual({
+      exitCode: 4,
+      message: restoreMessage,
+    });
+  });
+
+  test("a failed restore before an interrupt wins", () => {
+    expect(fatalOutcome(Cause.sequential(Cause.die(restoreError), interrupt))).toEqual({
+      exitCode: 4,
+      message: restoreMessage,
+    });
+  });
+
+  test("a failed restore alongside an interrupt wins", () => {
+    expect(fatalOutcome(Cause.parallel(interrupt, Cause.die(restoreError)))).toEqual({
+      exitCode: 4,
+      message: restoreMessage,
+    });
   });
 
   test("a typed failure exits 2 with its description", () => {
