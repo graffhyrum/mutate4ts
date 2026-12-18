@@ -1,5 +1,6 @@
 import { test, expect, describe, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { utimes } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit } from "effect";
@@ -193,6 +194,46 @@ describe("loadResultCache", () => {
 });
 
 describe("loadResultCache", () => {
+  test("the newest shard wins when two shards disagree", async () => {
+    const root = tempProject();
+    try {
+      const dir = join(cacheDirectory(root), "results");
+      mkdirSync(dir, { recursive: true });
+      const oldPath = join(dir, "old.json");
+      const newPath = join(dir, "new.json");
+      writeFileSync(
+        oldPath,
+        JSON.stringify({ version: 1, entries: { k: { status: "survived" } } }),
+      );
+      writeFileSync(
+        newPath,
+        JSON.stringify({ version: 1, entries: { k: { status: "killed", exitCode: 1 } } }),
+      );
+      const now = Date.now();
+      await utimes(oldPath, new Date(now - 10000), new Date(now - 10000));
+      await utimes(newPath, new Date(now), new Date(now));
+      const cache = await loadResultCache(root, "use");
+      expect(cache.lookup("k")).toEqual({ status: "killed", exitCode: 1 });
+    } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a shard that vanished before it was read is ignored", async () => {
+    const root = tempProject();
+    try {
+      const dir = join(cacheDirectory(root), "results");
+      mkdirSync(dir, { recursive: true });
+      symlinkSync(join(dir, "missing-target"), join(dir, "gone.json"));
+      const cache = await loadResultCache(root, "use");
+      expect(cache.lookup("anything")).toBeNull();
+    } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("shards from different writers are merged on read", async () => {
     const root = tempProject();
     try {

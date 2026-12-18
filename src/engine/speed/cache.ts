@@ -1,4 +1,4 @@
-import { mkdir, readdir, rename } from "node:fs/promises";
+import { mkdir, readdir, rename, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { type } from "arktype";
@@ -83,10 +83,17 @@ export async function loadResultCache(projectRoot: string, mode: CacheMode): Pro
 
 async function readAllEntries(dir: string): Promise<Map<string, StoredOutcome>> {
   const merged = new Map<string, StoredOutcome>();
-  const shards = await readdir(join(dir, "results")).catch(() => []);
-  for (const name of shards.filter((file) => file.endsWith(".json"))) {
-    for (const [key, value] of await readEntries(join(dir, "results", name)))
-      merged.set(key, value);
+  const results = join(dir, "results");
+  const shards = (await readdir(results).catch(() => [])).filter((file) => file.endsWith(".json"));
+  const ordered = await Promise.all(
+    shards.map(async (name) => ({
+      name,
+      modified: (await stat(join(results, name)).catch(() => null))?.mtimeMs ?? 0,
+    })),
+  );
+  ordered.sort((a, b) => a.modified - b.modified || a.name.localeCompare(b.name));
+  for (const shard of ordered) {
+    for (const [key, value] of await readEntries(join(results, shard.name))) merged.set(key, value);
   }
   return merged;
 }
