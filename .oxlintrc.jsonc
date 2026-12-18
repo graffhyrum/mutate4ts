@@ -1,5 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": [
+    //    "./node_modules/@interfere/landmines/configs/correctness.json",
+    //    "./node_modules/@interfere/landmines/configs/suspicious.json",
+    //    "./node_modules/@interfere/landmines/configs/restriction.json",
+    //    "./node_modules/@interfere/landmines/configs/style.json",
+    //    "./node_modules/@interfere/landmines/configs/pedantic.json",
+  ],
   "categories": {},
   "rules": {
     "no-restricted-properties": [
@@ -7,28 +14,28 @@
       {
         "object": "JSON",
         "property": "parse",
-        "message": "Use arktype at system boundaries: type(\"string.json.parse\").to(schema)."
-      }
-    ]
+        "message": "Use arktype at system boundaries: type(\"string.json.parse\").to(schema).",
+      },
+    ],
   },
   "overrides": [
     {
       "files": ["**/*.test.ts"],
-      "rules": { "no-restricted-properties": "off" }
-    }
+      "rules": { "no-restricted-properties": "off" },
+    },
   ],
   "settings": {
     "jsx-a11y": {
       "components": {},
-      "attributes": {}
+      "attributes": {},
     },
     "next": {
-      "rootDir": []
+      "rootDir": [],
     },
     "react": {
       "formComponents": [],
       "linkComponents": [],
-      "componentWrapperFunctions": []
+      "componentWrapperFunctions": [],
     },
     "jsdoc": {
       "ignorePrivate": false,
@@ -38,15 +45,15 @@
       "augmentsExtendsReplacesDocs": false,
       "implementsReplacesDocs": false,
       "exemptDestructuredRootsFromChecks": false,
-      "tagNamePreference": {}
+      "tagNamePreference": {},
     },
     "vitest": {
-      "typecheck": false
-    }
+      "typecheck": false,
+    },
   },
   "env": {
-    "builtin": true
+    "builtin": true,
   },
   "globals": {},
-  "ignorePatterns": []
+  "ignorePatterns": [],
 }
