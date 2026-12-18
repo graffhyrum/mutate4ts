@@ -1,5 +1,31 @@
 # mutate4ts
 
+## 3.2.0
+
+### Minor Changes
+
+- 72b4487: Inject `--bail=1` into bun test commands so mutation runs stop at the first failing test, and track active child processes so an interrupt kills every worker.
+- c5f1254: Split coverage collection into a dedicated module and cache the resulting index outside the project, keyed by the source tree and test command, so unchanged runs skip collection.
+- 35c5039: Mutate multiple source files concurrently within the memory budget and shard result and coverage caches per process so parallel workers never overwrite each other's entries.
+- 52ebde4: Keep mutation runs out of the working tree: use per-worker copies, skip the repository's `.git` directory, store caches in the OS cache directory, and cap concurrency with a memory gate.
+- a6d5fc3: Measure each test process's peak memory and use a memory budget to decide how many parallel workers a run can safely admit.
+- b72ae73: Document parallel vet checks and mutation runs that leave the working tree untouched, including the new cache locations and memory-based concurrency cap.
+- 4587106: Run independent vet checks concurrently, cancel in-flight checks on the first failure, and report each check's rule, command, fix, and rerun instruction.
+- a99cdd1: Simplify the agent instructions and correct documentation paths to the relocated engine score modules.
+
+### Patch Changes
+
+- 54da3d4: Ban raw `JSON.parse` in source with a lint rule that points to arktype at system boundaries, keeping the baseline reader exception whose per-key error messages are a tested contract.
+- 310c843: Add benchmark scripts for comparing engine runs, measuring wall time and memory, and exercising individual phases.
+- affbe30: Let the benchmark harness generate multiple source files so concurrent mutation runs can be compared against a single-source baseline.
+- 2c38e1c: Refresh the development toolchain, including oxlint and rule-validator, and conform the tests to the updated linter rules.
+- 7d71bd6: Fix concurrency and cache correctness issues found in review: stop sibling workers on failure, keep cache flushes and coverage keys consistent, restrict bail injection to Bun commands, make report output deterministic, and tighten gate and benchmark error handling.
+- 71de881: Split broad CLI and engine unit tests into focused one-behavior cases so failures name the contract that broke.
+- f202573: Split file-contract tests into focused one-behavior cases and isolate their temporary projects between tests.
+- 02d6cac: Split gate-hook and pack tests into focused one-behavior cases and make the vet gate's output writer injectable so it can be asserted without capturing global streams.
+- 60f66ef: Add coverage for mutation sites preserving their reported column.
+- c47d6b9: Add repository configuration tests that keep the coverage floor at 0.95 and package scripts limited to Bun and TypeScript.
+
 ## 3.1.1
 
 ### Patch Changes
