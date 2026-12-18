@@ -1,12 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "extends": [
-    "./node_modules/@interfere/landmines/configs/correctness.json",
-    "./node_modules/@interfere/landmines/configs/suspicious.json",
-    "./node_modules/@interfere/landmines/configs/restriction.json",
-    "./node_modules/@interfere/landmines/configs/style.json",
-    "./node_modules/@interfere/landmines/configs/pedantic.json",
-  ],
+  "extends": ["./node_modules/@interfere/landmines/configs/all.json"],
   "categories": {},
   "rules": {
     "landmines/no-cold-start-in-test": [
