@@ -16,7 +16,7 @@ const PackReport = type({
   files: PackedFile.array(),
 });
 
-const PackText = type("string.json.parse").to(PackReport.array());
+const JsonText = type("string.json.parse");
 
 test("the packed package stays within the publish size budget", async () => {
   const root = join(import.meta.dir, "..");
@@ -74,9 +74,16 @@ async function packed(root: string): Promise<typeof PackReport.infer> {
 }
 
 function readPack(stdout: string): typeof PackReport.infer {
-  const parsed = PackText(stdout);
-  if (parsed instanceof type.errors) throw new Error(parsed.summary);
-  const report = parsed[0];
+  const json = JsonText(stdout);
+  if (json instanceof type.errors) throw new Error(json.summary);
+  const reports = Array.isArray(json)
+    ? json
+    : typeof json === "object" && json !== null
+      ? Object.values(json)
+      : [];
+  const checked = PackReport.array()(reports);
+  if (checked instanceof type.errors) throw new Error(checked.summary);
+  const report = checked[0];
   if (report === undefined) throw new Error("npm pack returned no package");
   return report;
 }

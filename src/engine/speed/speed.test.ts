@@ -1,8 +1,9 @@
 import { test, expect, describe, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { utimes } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { parsedCli } from "../../cli/options.ts";
 import { prepareMutationRun } from "../../cli/run/prepare.ts";
 import { mutationSite } from "../../mutations/types.ts";
@@ -10,10 +11,12 @@ import { mutationSpan } from "../ast/span.ts";
 import { executeMutations } from "../run/execute.ts";
 import { computeTimeoutMs } from "../run/timeout.ts";
 import { fromStored } from "../score/result.ts";
-import { coverageArgv, selectedTestCommand, testPositionals } from "./bun-args.ts";
-import { loadResultCache, ResultCache } from "./cache.ts";
-import { collectCoverage, CoverageIndex, isBunTestCommand } from "./coverage.ts";
-import { parseLcov } from "./lcov.ts";
+import { bailCommand, coverageArgv, selectedTestCommand, testPositionals } from "./bun-args.ts";
+import { MemoryGate } from "./budget/budget.ts";
+import { cacheDirectory, loadResultCache, ResultCache } from "./cache.ts";
+import { collectCoverage, isBunTestCommand } from "./coverage-index/collect.ts";
+import { CoverageIndex } from "./coverage-index/index.ts";
+import { parseLcov } from "./coverage-index/lcov.ts";
 import { createSandbox } from "./sandbox.ts";
 import { buildPlan, hashTests, linesTouched, restoreFile, writeMutant } from "./work.ts";
 
@@ -174,15 +177,81 @@ describe("loadResultCache", () => {
   test("a corrupt cache loads as empty and can be rewritten", async () => {
     const root = tempProject();
     try {
-      mkdirSync(join(root, ".mutate4ts-cache"), { recursive: true });
-      writeFileSync(join(root, ".mutate4ts-cache", "results.json"), "{not json");
+      const dir = cacheDirectory(root);
+      mkdirSync(join(dir, "results"), { recursive: true });
+      writeFileSync(join(dir, "results", "corrupt.json"), "{not json");
       const cache = await loadResultCache(root, "use");
       expect(cache.lookup("anything")).toBeNull();
       cache.remember("k", { status: "survived" });
       await cache.flush();
-      const saved = await Bun.file(join(root, ".mutate4ts-cache", "results.json")).text();
+      const saved = await Bun.file(join(dir, "results", `${process.pid}.json`)).text();
       expect(JSON.parse(saved).entries.k).toEqual({ status: "survived" });
     } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("loadResultCache", () => {
+  test("the newest shard wins when two shards disagree", async () => {
+    const root = tempProject();
+    try {
+      const dir = join(cacheDirectory(root), "results");
+      mkdirSync(dir, { recursive: true });
+      const oldPath = join(dir, "old.json");
+      const newPath = join(dir, "new.json");
+      writeFileSync(
+        oldPath,
+        JSON.stringify({ version: 1, entries: { k: { status: "survived" } } }),
+      );
+      writeFileSync(
+        newPath,
+        JSON.stringify({ version: 1, entries: { k: { status: "killed", exitCode: 1 } } }),
+      );
+      const now = Date.now();
+      await utimes(oldPath, new Date(now - 10000), new Date(now - 10000));
+      await utimes(newPath, new Date(now), new Date(now));
+      const cache = await loadResultCache(root, "use");
+      expect(cache.lookup("k")).toEqual({ status: "killed", exitCode: 1 });
+    } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a shard that vanished before it was read is ignored", async () => {
+    const root = tempProject();
+    try {
+      const dir = join(cacheDirectory(root), "results");
+      mkdirSync(dir, { recursive: true });
+      symlinkSync(join(dir, "missing-target"), join(dir, "gone.json"));
+      const cache = await loadResultCache(root, "use");
+      expect(cache.lookup("anything")).toBeNull();
+    } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("shards from different writers are merged on read", async () => {
+    const root = tempProject();
+    try {
+      const dir = join(cacheDirectory(root), "results");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "111.json"),
+        JSON.stringify({ version: 1, entries: { a: { status: "survived" } } }),
+      );
+      writeFileSync(
+        join(dir, "222.json"),
+        JSON.stringify({ version: 1, entries: { b: { status: "killed", exitCode: 1 } } }),
+      );
+      const cache = await loadResultCache(root, "use");
+      expect(cache.lookup("a")).toEqual({ status: "survived" });
+      expect(cache.lookup("b")).toEqual({ status: "killed", exitCode: 1 });
+    } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -204,14 +273,42 @@ describe("ResultCache", () => {
       const bad = new ResultCache(blocked, new Map());
       bad.remember("k", { status: "survived" });
       await expect(bad.flush()).rejects.toBeDefined();
-      const path = join(root, ".mutate4ts-cache", "results.json");
+      const path = join(cacheDirectory(root), "results", "other-writer.json");
       const good = new ResultCache(path, new Map());
       good.remember("k", { status: "survived" });
       await good.flush();
       expect(await Bun.file(path).exists()).toBe(true);
     } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("a remember during an in-flight flush is still persisted", async () => {
+    const root = tempProject();
+    try {
+      const path = join(cacheDirectory(root), "results", `${process.pid}.json`);
+      const cache = new ResultCache(path, new Map());
+      cache.remember("a", { status: "survived" });
+      const flushing = cache.flush();
+      cache.remember("b", { status: "killed", exitCode: 1 });
+      await flushing;
+      await cache.flush();
+      const entries = JSON.parse(await Bun.file(path).text()).entries;
+      expect(entries.a).toEqual({ status: "survived" });
+      expect(entries.b).toEqual({ status: "killed", exitCode: 1 });
+    } finally {
+      rmSync(cacheDirectory(root), { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("cacheDirectory", () => {
+  test("the fallback stays outside the project root", () => {
+    const home = homedir();
+    const path = cacheDirectory(home);
+    expect(path === home || path.startsWith(`${home}/`)).toBe(false);
   });
 });
 
@@ -229,7 +326,7 @@ describe("createSandbox", () => {
       try {
         expect(await Bun.file(join(box.root, "src", "coverage", "resolve.ts")).exists()).toBe(true);
         expect(await Bun.file(join(box.root, "coverage", "lcov.info")).exists()).toBe(false);
-        expect(await Bun.file(join(box.root, ".git", "HEAD")).exists()).toBe(true);
+        expect(await Bun.file(join(box.root, ".git", "HEAD")).exists()).toBe(false);
       } finally {
         await box.remove();
       }
@@ -416,6 +513,69 @@ describe("executeMutations", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("a failing test command is reported as killed", async () => {
+    const root = tempProject();
+    try {
+      const filePath = join(root, "target.ts");
+      await Bun.write(filePath, "a\nb\n");
+      const results = await Effect.runPromise(
+        executeMutations({
+          sites: [site(filePath, 0, 1)],
+          filePath,
+          originalSource: "a\nb\n",
+          testCommand: ["false"],
+          timeoutMs: 5000,
+          onProgress: () => undefined,
+          projectRoot: root,
+        }),
+      );
+      expect(results[0]?.outcome.status).toBe("killed");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a worker with no memory capacity fails the run", async () => {
+    const root = tempProject();
+    try {
+      const filePath = join(root, "target.ts");
+      await Bun.write(filePath, "a\nb\n");
+      const gate = new MemoryGate({
+        perWorkerKb: 1024,
+        reserveKb: Number.MAX_SAFE_INTEGER,
+        maxWaitMs: 1,
+      });
+      await gate.acquire();
+      const exit = await Effect.runPromiseExit(
+        executeMutations({
+          sites: [site(filePath, 0, 1)],
+          filePath,
+          originalSource: "a\nb\n",
+          testCommand: ["true"],
+          timeoutMs: 5000,
+          onProgress: () => undefined,
+          projectRoot: root,
+          gate,
+        }),
+      );
+      expect(Exit.isFailure(exit)).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("bailCommand", () => {
+  test("a separator keeps later tokens as arguments", () => {
+    expect(bailCommand(["bun", "test", "--", "a.test.ts"])).toEqual([
+      "bun",
+      "test",
+      "--bail=1",
+      "--",
+      "a.test.ts",
+    ]);
+  });
 });
 
 describe("parseLcov", () => {
@@ -517,7 +677,7 @@ describe("buildPlan", () => {
         command: ["bun", "test", "--bail=1", "a.test.ts"],
         timeoutMs: computeTimeoutMs(400, 2),
         uncovered: false,
-        key: expect.any(String),
+        key: expect.stringMatching(/^[0-9a-f]{64}$/),
       });
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -625,7 +785,8 @@ describe("prepareMutationRun", () => {
         concurrency: 1,
       });
       const prepared = await Effect.runPromise(prepareMutationRun(opts));
-      expect(prepared).toEqual([0, expect.any(CoverageIndex)]);
+      expect(prepared[0]).toBe(0);
+      expect(Object.keys(prepared[1]?.snapshot().lines() ?? {})).toContain("src/target.ts");
     } finally {
       cwd.mockRestore();
       rmSync(root, { recursive: true, force: true });

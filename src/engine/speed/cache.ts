@@ -1,5 +1,6 @@
-import { mkdir, rename } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdir, readdir, rename, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
 import { type } from "arktype";
 
 const CACHE_VERSION = 1;
@@ -24,6 +25,7 @@ export class ResultCache {
   readonly #path: string | null;
   readonly #entries: Map<string, StoredOutcome>;
   #dirty = false;
+  #version = 0;
 
   constructor(path: string | null, entries: Map<string, StoredOutcome>) {
     this.#path = path;
@@ -39,10 +41,12 @@ export class ResultCache {
     if (outcome.status === "error" || outcome.status === "timeout") return;
     this.#entries.set(key, outcome);
     this.#dirty = true;
+    this.#version += 1;
   }
 
   async flush(): Promise<void> {
     if (this.#path === null || !this.#dirty) return;
+    const version = this.#version;
     const path = this.#path;
     const body = JSON.stringify({
       version: CACHE_VERSION,
@@ -54,7 +58,7 @@ export class ResultCache {
       await Bun.write(tmp, body);
       await rename(tmp, path);
     });
-    this.#dirty = false;
+    if (this.#version === version) this.#dirty = false;
   }
 }
 
@@ -71,9 +75,42 @@ function enqueueFlush(write: () => Promise<void>): Promise<void> {
 
 export async function loadResultCache(projectRoot: string, mode: CacheMode): Promise<ResultCache> {
   if (mode === "off") return new ResultCache(null, new Map());
-  const path = join(projectRoot, ".mutate4ts-cache", "results.json");
-  const entries = mode === "use" ? await readEntries(path) : new Map<string, StoredOutcome>();
-  return new ResultCache(path, entries);
+  const dir = cacheDirectory(projectRoot);
+  const shard = join(dir, "results", `${process.pid}.json`);
+  const entries = mode === "use" ? await readAllEntries(dir) : new Map<string, StoredOutcome>();
+  return new ResultCache(shard, entries);
+}
+
+async function readAllEntries(dir: string): Promise<Map<string, StoredOutcome>> {
+  const merged = new Map<string, StoredOutcome>();
+  const results = join(dir, "results");
+  const shards = (await readdir(results).catch(() => [])).filter((file) => file.endsWith(".json"));
+  const ordered = await Promise.all(
+    shards.map(async (name) => ({
+      name,
+      modified: (await stat(join(results, name)).catch(() => null))?.mtimeMs ?? 0,
+    })),
+  );
+  ordered.sort((a, b) => a.modified - b.modified || a.name.localeCompare(b.name));
+  for (const shard of ordered) {
+    for (const [key, value] of await readEntries(join(results, shard.name))) merged.set(key, value);
+  }
+  return merged;
+}
+
+export function cacheDirectory(projectRoot: string): string {
+  const root = resolve(projectRoot);
+  const leaf = join("mutate4ts", hashContent(root));
+  const base = process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache");
+  for (const candidate of [
+    join(base, leaf),
+    join(homedir(), ".cache", leaf),
+    join(tmpdir(), leaf),
+  ]) {
+    const absolute = resolve(candidate);
+    if (absolute !== root && !absolute.startsWith(`${root}${sep}`)) return candidate;
+  }
+  throw new Error("cannot place the cache outside the project root");
 }
 
 export function mutantKey(input: {

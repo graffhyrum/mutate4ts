@@ -7,7 +7,7 @@ import type { Plan } from "../run/execute.ts";
 import { computeTimeoutMs } from "../run/timeout.ts";
 import { selectedTestCommand } from "./bun-args.ts";
 import { hashContent, mutantKey } from "./cache.ts";
-import type { CoverageIndex } from "./coverage.ts";
+import type { CoverageIndex } from "./coverage-index/index.ts";
 
 export type PlanInput = {
   readonly root: string;

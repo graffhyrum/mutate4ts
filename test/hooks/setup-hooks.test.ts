@@ -69,13 +69,19 @@ test("exclusive runs one body at a time and releases after a throw", async () =>
   const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-lock-"));
   const lockPath = path.join(dir, "lock");
   const order: string[] = [];
+  let markFirstStarted = () => {};
+  const firstStarted = new Promise<void>((resolve) => {
+    markFirstStarted = resolve;
+  });
   try {
     const first = exclusive(async () => {
       order.push("first-start");
+      markFirstStarted();
       await Bun.sleep(40);
       order.push("first-end");
       return 1;
     }, lockPath);
+    await firstStarted;
     const second = exclusive(async () => {
       order.push("second");
       return 2;

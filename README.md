@@ -122,17 +122,17 @@ source file ──► mutation operators ──► one mutated file per site
 
 ## Command reference
 
-| Flag                     | Effect                                              |
-| ------------------------ | --------------------------------------------------- |
-| `--help`                 | Show flags; exits 0                                 |
-| `--scan <file.ts>`       | List mutation sites without running tests; exits 0  |
-| `<file.ts>` (positional) | Source file to mutate and test                      |
-| `--test-command <cmd>`   | Replace the default `bun test`                      |
-| `--lines <n,n,...>`      | Limit the run to those line numbers                 |
-| `--timeout-factor <n>`   | Multiply the baseline duration (default 2)          |
-| `--concurrency <n>`      | Parallel mutant workers (default: CPU count)        |
-| `--no-cache`             | Rerun every mutant instead of reusing saved results |
-| `--verbose`              | Print more of each run                              |
+| Flag                     | Effect                                                              |
+| ------------------------ | ------------------------------------------------------------------- |
+| `--help`                 | Show flags; exits 0                                                 |
+| `--scan <file.ts>`       | List mutation sites without running tests; exits 0                  |
+| `<file.ts>` (positional) | Source file to mutate and test                                      |
+| `--test-command <cmd>`   | Replace the default `bun test`                                      |
+| `--lines <n,n,...>`      | Limit the run to those line numbers                                 |
+| `--timeout-factor <n>`   | Multiply the baseline duration (default 2)                          |
+| `--concurrency <n>`      | Parallel mutant workers (default: CPU count, capped by free memory) |
+| `--no-cache`             | Rerun every mutant instead of reusing saved results                 |
+| `--verbose`              | Print more of each run                                              |
 
 `--help` shows the positional argument and the full flag list.
 
@@ -149,7 +149,7 @@ There is no config file; flags and the baseline file are the interface. A script
 
 ## Exit codes
 
-`src/exit-code.ts` maps each mutation result **when no baseline file is present**:
+`src/engine/score/exit-code.ts` maps each mutation result **when no baseline file is present**:
 
 | Result                        | Code |
 | ----------------------------- | ---- |
@@ -161,7 +161,7 @@ There is no config file; flags and the baseline file are the interface. A script
 | Failed restore                | 4    |
 | Interrupt                     | 130  |
 
-When one run has several results, the process exits with the highest code. A timed-out mutation counts as killed in the score printed by `src/report.ts`. `--help` and a successful `--scan` exit 0 without that score.
+When one run has several results, the process exits with the highest code. A timed-out mutation counts as killed in the score printed by `src/engine/score/report.ts`. `--help` and a successful `--scan` exit 0 without that score.
 
 ## Baselines
 
@@ -175,9 +175,9 @@ The reasoning behind each code is in [the mutation exit-code decision](docs/adr/
 
 ## Develop
 
-`bun run vet` runs the repository checks in this order: `fmt`, `audit`, `typecheck`, `lint`, `test:coverage`, `stepdown` (check mode), `rule-validator`, `crap4ts`, `deslop`, and the local `mutate4ts` self-gate.
+`bun run vet` runs the nine repository checks: `fmt`, `audit`, `typecheck`, `lint`, `test:coverage`, `stepdown` (check mode), `rule-validator`, `crap4ts`, `deslop`. `fmt` runs first because it edits sources. `crap4ts` waits for `test:coverage` to write `coverage/lcov.info`. The other checks overlap; the first failure cancels checks still running and skips checks that never started.
 
-Each step prints its name on stderr. When a step fails, vet prints the step name, the exit code, and the step output, then exits with that code. The `audit` step runs `bun audit` and needs network access. The self-gate runs `bun src/index.ts` from this checkout, not the copy installed from npm. It scores every non-test file under `src/` and uses the unit tests as the test command.
+On a TTY, vet redraws one row per check with a status glyph and elapsed time. With `CI=1` or `TERM=dumb`, it prints one stream line per transition instead. `--quiet` stays silent on success and prints captured output only for a failing step. `NO_COLOR` disables color without changing the display mode. A failed step prints its rule, command, fix, and a rerun command, then vet exits with that step's code. The `audit` step runs `bun audit` and needs network access. Mutation testing is not a vet step; run it ad hoc with `bun run self-gate`, which runs `bun src/index.ts` from this checkout, not the copy installed from npm.
 
 ## Troubleshooting
 
@@ -192,8 +192,9 @@ Each step prints its name on stderr. When a step fails, vet prints the step name
 ## Limitations
 
 - TypeScript-focused; the operator set is small and deliberate (four families).
-- With `bun test`, each mutant runs only the test files that cover its lines, in parallel worker copies. Mutants with no coverage are reported as survived and marked `(no coverage)`. Other test commands still run in full. Results are cached in the gitignored `.mutate4ts-cache/`; `--no-cache` forces a cold run.
+- With `bun test`, each mutant runs only the test files that cover its lines, in parallel worker copies. Mutants with no coverage are reported as survived and marked `(no coverage)`. Other test commands still run in full. Results and the coverage index are cached outside the repo, in `$XDG_CACHE_HOME/mutate4ts/<project hash>` (or `~/.cache/mutate4ts/<project hash>`); `--no-cache` forces a cold run. A mutation run writes nothing into the repo.
 - A `+` with a string or template operand is skipped to avoid meaningless mutations.
+- Test commands that call git, such as `bun test --changed`, fail in worker sandboxes because `.git` is not copied. Use a test command that does not depend on git.
 - Killed and timed-out mutations both map to 0; a timeout is treated as killed in the reported score.
 - Published to the public npm registry as `@graffhyrum/mutate4ts`.
 
@@ -209,11 +210,13 @@ Each step prints its name on stderr. When a step fails, vet prints the step name
 
 **What does `--timeout-factor` do?** It multiplies the measured duration of the selected tests to decide when a mutated run has timed out. Default is 2.
 
-**How are runs kept fast?** With `bun test`, mutate4ts collects coverage once, then runs each mutant against only the test files that cover the changed lines. `--concurrency` sets the number of parallel workers (default: CPU count). Mutants are applied to worker copies, so your source tree is never changed.
+**How are runs kept fast?** With `bun test`, mutate4ts collects coverage once (and caches that index), then runs each mutant against only the test files that cover the changed lines. `--concurrency` sets the parallel workers (default: CPU count). Worker count is capped by measured free memory and the measured footprint of a test process, and the run pauses if memory runs low. Mutants are applied to worker copies, so your source tree is never changed.
+
+**Does a run change any file in my repo?** No. Each worker gets its own copy under `/tmp`, mutants are written and restored inside that copy, and both caches live in the OS cache directory outside the project. Other agents can keep working while a run is in progress.
 
 **What is a `(no coverage)` survivor?** A mutant on a line that no selected test executed. It is counted as survived without running tests, so it fails a gate the same way any other survivor does.
 
-**Why would I use `--no-cache`?** To force a cold run, for example in CI or before publishing. Saved results live in the gitignored `.mutate4ts-cache/` and are reused only when the source, covering tests, command, and timeout factor are unchanged. Timeouts and errors are never cached.
+**Why would I use `--no-cache`?** To force a cold run, for example in CI or before publishing. Saved results and the coverage index live in the OS cache directory outside the repo. Results are reused only when the source, covering tests, command, and timeout factor are unchanged. The coverage index hashes project files with source, config, and data extensions (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.json`, `.toml`, `.yaml`, `.yml`, `.txt`, `.csv`, `.xml`) plus `.env` and `.env.*`. It excludes `node_modules`, `dist`, `coverage`, other hidden paths, and other extensions. Edits to excluded files do not invalidate it. Pass `--no-cache` to force recollection. Timeouts and errors are never cached.
 
 **How do I stop failing on survivors I already know about?** Seed `.quality/mutate4ts-baseline.json` (or pass `--baseline`); a count at or under the stored count does not fail. Errored mutations still exit 3.
 

@@ -2,7 +2,7 @@ import { cp, lstat, mkdtemp, readlink, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
-const SKIP_DIRS = new Set(["node_modules", "dist", ".mutate4ts-cache"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", ".mutate4ts-cache"]);
 
 export class ProjectSandbox {
   readonly #root: string;

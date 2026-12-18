@@ -1,6 +1,7 @@
 import { test, expect, describe } from "bun:test";
-import { parseSourceFile } from "../engine/ast/span.ts";
+import { mutationSpan, parseSourceFile } from "../engine/ast/span.ts";
 import { findAllMutations } from "./registry.ts";
+import { mutationSite } from "./types.ts";
 function binarySites(src: string) {
   const sf = parseSourceFile(src, "test.ts");
   const sites = findAllMutations(sf, "test.ts");
@@ -222,5 +223,21 @@ describe("null-return mutations", () => {
     const sites = nullReturnSites("let x; x = null;");
     const assignSites = sites.filter((s) => s.description.includes("assigned"));
     expect(assignSites).toHaveLength(0);
+  });
+});
+
+describe("mutation sites", () => {
+  test("keeps the column it was given", () => {
+    const site = mutationSite({
+      filePath: "src/t.ts",
+      span: mutationSpan(2, 6),
+      originalText: "true",
+      mutatedText: "false",
+      category: { kind: "literal", from: "true", to: "false" },
+      description: "d",
+      line: 1,
+      column: 7,
+    });
+    expect(site.column).toBe(7);
   });
 });

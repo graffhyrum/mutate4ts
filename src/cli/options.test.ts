@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { test, expect, describe, spyOn, beforeEach, afterEach } from "bun:test";
 import { parseCliOptions, parsedCli, validateCliContract, exitWithJsonError } from "./options.ts";
 import { UsageError } from "../file-contract/paths/path-key.ts";
@@ -63,91 +64,161 @@ describe("parseCliOptions", () => {
     expect(opts.verbose).toBe(true);
   });
 
-  test("applies defaults", () => {
-    const opts = parseCliOptions(argv("src/index.ts"));
-    expect(opts.scan).toBe(false);
-    expect(opts.testCommand).toEqual(["bun", "test"]);
-    expect(opts.lines).toBeUndefined();
-    expect(opts.timeoutFactor).toBe(2);
-    expect(opts.verbose).toBe(false);
-    expect(opts.filesFlags).toEqual([]);
-    expect(opts.filesFrom).toBeUndefined();
-    expect(opts.renamesFrom).toBeUndefined();
-    expect(opts.report).toBe("human");
-    expect(opts.baselinePath).toBe(".quality/mutate4ts-baseline.json");
-    expect(opts.updateBaseline).toBe(false);
-    expect(opts.seed).toBe(false);
-    const defaults = parsedCli();
-    expect(defaults.scan).toBe(false);
-    expect(defaults.verbose).toBe(false);
-    expect(defaults.updateBaseline).toBe(false);
-    expect(defaults.seed).toBe(false);
-    expect(defaults.report).toBe("human");
-    expect(defaults.timeoutFactor).toBe(2);
-    expect(defaults.testCommand).toEqual(["bun", "test"]);
+  test("scan is off by default", () => {
+    expect(parseCliOptions(argv("src/index.ts")).scan).toBe(false);
   });
 
-  test("parses file-list and baseline flags", () => {
-    const opts = parseCliOptions(
-      argv(
-        "--files",
-        "a.ts",
-        "--files=b.ts",
-        "--files-from",
-        "list.txt",
-        "--renames-from",
-        "renames.txt",
-        "--report",
-        "json",
-        "--baseline",
-        ".quality/x.json",
-        "--update-baseline",
-        "--seed",
-      ),
+  test("the default test command is bun test", () => {
+    expect(parseCliOptions(argv("src/index.ts")).testCommand).toEqual(["bun", "test"]);
+  });
+
+  test("lines are absent by default", () => {
+    expect(parseCliOptions(argv("src/index.ts")).lines).toBeUndefined();
+  });
+
+  test("the default timeout factor is 2", () => {
+    expect(parseCliOptions(argv("src/index.ts")).timeoutFactor).toBe(2);
+  });
+
+  test("verbose is off by default", () => {
+    expect(parseCliOptions(argv("src/index.ts")).verbose).toBe(false);
+  });
+
+  test("the file list is empty by default", () => {
+    expect(parseCliOptions(argv("src/index.ts")).filesFlags).toEqual([]);
+  });
+
+  test("files-from is absent by default", () => {
+    expect(parseCliOptions(argv("src/index.ts")).filesFrom).toBeUndefined();
+  });
+
+  test("renames-from is absent by default", () => {
+    expect(parseCliOptions(argv("src/index.ts")).renamesFrom).toBeUndefined();
+  });
+
+  test("the default report mode is human", () => {
+    expect(parseCliOptions(argv("src/index.ts")).report).toBe("human");
+  });
+
+  test("the default baseline path is in .quality", () => {
+    expect(parseCliOptions(argv("src/index.ts")).baselinePath).toBe(
+      ".quality/mutate4ts-baseline.json",
     );
-    expect(opts.filesFlags).toEqual(["a.ts", "b.ts"]);
-    expect(opts.filesFrom).toBe("list.txt");
-    expect(opts.renamesFrom).toBe("renames.txt");
-    expect(opts.report).toBe("json");
-    expect(opts.baselinePath).toBe(".quality/x.json");
-    expect(opts.updateBaseline).toBe(true);
-    expect(opts.seed).toBe(true);
-    expect(opts.legacySourceFile).toBeUndefined();
+  });
+
+  test("baseline updates are off by default", () => {
+    expect(parseCliOptions(argv("src/index.ts")).updateBaseline).toBe(false);
+  });
+
+  test("seeding is off by default", () => {
+    expect(parseCliOptions(argv("src/index.ts")).seed).toBe(false);
+  });
+
+  test("parsedCli supplies the caller defaults", () => {
+    const defaults = parsedCli();
+    expect(defaults).toMatchObject({
+      scan: false,
+      verbose: false,
+      updateBaseline: false,
+      seed: false,
+      report: "human",
+      timeoutFactor: 2,
+      testCommand: ["bun", "test"],
+      concurrency: availableParallelism(),
+      noCache: false,
+    });
+  });
+
+  test("repeated --files flags accumulate", () => {
+    expect(parseCliOptions(argv("--files", "a.ts", "--files=b.ts")).filesFlags).toEqual([
+      "a.ts",
+      "b.ts",
+    ]);
+  });
+
+  test("parses --files-from", () => {
+    expect(parseCliOptions(argv("--files-from", "list.txt")).filesFrom).toBe("list.txt");
+  });
+
+  test("parses --renames-from", () => {
+    expect(parseCliOptions(argv("--renames-from", "renames.txt")).renamesFrom).toBe("renames.txt");
+  });
+
+  test("parses --report json", () => {
+    expect(parseCliOptions(argv("--report", "json")).report).toBe("json");
+  });
+
+  test("parses --baseline", () => {
+    expect(parseCliOptions(argv("--baseline", ".quality/x.json")).baselinePath).toBe(
+      ".quality/x.json",
+    );
+  });
+
+  test("parses --update-baseline", () => {
+    expect(parseCliOptions(argv("--update-baseline")).updateBaseline).toBe(true);
+  });
+
+  test("parses --seed", () => {
+    expect(parseCliOptions(argv("--seed")).seed).toBe(true);
   });
 });
 
 describe("validateCliContract", () => {
-  test("rejects incompatible seed flags", () => {
+  test("a seed-only run is allowed", () => {
     expect(() => validateCliContract(parsedCli({ seed: true }))).not.toThrow();
+  });
+
+  test("seed rejects --update-baseline", () => {
     expect(() => validateCliContract(parsedCli({ seed: true, updateBaseline: true }))).toThrow(
       UsageError,
     );
+  });
+
+  test("seed rejects a file flag", () => {
     expect(() => validateCliContract(parsedCli({ seed: true, filesFlags: ["a.ts"] }))).toThrow(
       UsageError,
     );
+  });
+
+  test("seed rejects --files-from", () => {
     expect(() => validateCliContract(parsedCli({ seed: true, filesFrom: "list.txt" }))).toThrow(
       UsageError,
     );
+  });
+
+  test("seed rejects a legacy source file", () => {
     expect(() =>
       validateCliContract(parsedCli({ seed: true, legacySourceFile: "src/a.ts" })),
     ).toThrow(UsageError);
   });
 
-  test("rejects --scan with --report json", () => {
+  test("scan rejects a json report", () => {
     expect(() => validateCliContract(parsedCli({ scan: true, report: "json" }))).toThrow(
       UsageError,
     );
+  });
+
+  test("scan allows a human report", () => {
     expect(() => validateCliContract(parsedCli({ scan: true, report: "human" }))).not.toThrow();
+  });
+
+  test("a json report without scan is allowed", () => {
     expect(() => validateCliContract(parsedCli({ scan: false, report: "json" }))).not.toThrow();
   });
 
-  test("rejects stdin for both path lists", () => {
+  test("both path lists cannot read stdin", () => {
     expect(() => validateCliContract(parsedCli({ filesFrom: "-", renamesFrom: "-" }))).toThrow(
       UsageError,
     );
+  });
+
+  test("only files-from reading stdin is allowed", () => {
     expect(() =>
       validateCliContract(parsedCli({ filesFrom: "-", renamesFrom: "renames.txt" })),
     ).not.toThrow();
+  });
+
+  test("only renames-from reading stdin is allowed", () => {
     expect(() =>
       validateCliContract(parsedCli({ filesFrom: "files.txt", renamesFrom: "-" })),
     ).not.toThrow();
@@ -225,19 +296,14 @@ describe("exit paths", () => {
     expect(err).toContain("Unknown --report value");
   });
 
-  test("missing string flag values exit 2", () => {
-    for (const flag of [
-      "--test-command",
-      "--files-from",
-      "--renames-from",
-      "--baseline",
-      "--report",
-    ]) {
+  test.each(["--test-command", "--files-from", "--renames-from", "--baseline", "--report"])(
+    "missing %s value exits 2",
+    (flag) => {
       const { code, err } = captureExit(() => parseCliOptions(argv(flag)));
       expect(code).toBe(2);
       expect(err).toContain("Missing value");
-    }
-  });
+    },
+  );
 
   test("missing --lines value exits 2", () => {
     const { code, err } = captureExit(() => parseCliOptions(argv("--lines")));

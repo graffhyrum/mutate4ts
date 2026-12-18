@@ -1,11 +1,9 @@
 import { Effect } from "effect";
 import type { ParsedCli } from "../options.ts";
 import { BaselineFailedError, runBaseline, SpawnError } from "../../engine/io/baseline.ts";
-import {
-  collectCoverage,
-  isBunTestCommand,
-  type CoverageIndex,
-} from "../../engine/speed/coverage.ts";
+import type { MemoryGate } from "../../engine/speed/budget/budget.ts";
+import { collectCoverage, isBunTestCommand } from "../../engine/speed/coverage-index/collect.ts";
+import type { CoverageIndex } from "../../engine/speed/coverage-index/index.ts";
 
 export type PreparedRun = readonly [
   baselineDurationMs: number,
@@ -14,6 +12,7 @@ export type PreparedRun = readonly [
 
 export function prepareMutationRun(
   opts: ParsedCli,
+  gate?: MemoryGate,
 ): Effect.Effect<PreparedRun, BaselineFailedError | SpawnError> {
   if (!isBunTestCommand(opts.testCommand)) {
     return runBaseline(opts.testCommand).pipe(
@@ -26,6 +25,8 @@ export function prepareMutationRun(
         projectRoot: process.cwd(),
         command: opts.testCommand,
         concurrency: opts.concurrency,
+        noCache: opts.noCache,
+        ...(gate === undefined ? {} : { gate }),
       }),
     catch: (cause) => liftCoverageError(cause, opts.testCommand),
   }).pipe(Effect.map((coverage): PreparedRun => [0, coverage]));

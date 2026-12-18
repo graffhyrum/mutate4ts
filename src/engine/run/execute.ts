@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { trackRun } from "../active-runs.ts";
 import { join } from "node:path";
 import type { MutationSite } from "../../mutations/registry.ts";
 import { applyMutation } from "../ast/apply.ts";
@@ -9,11 +10,12 @@ import {
   uncoveredOutcome,
   type MutationOutcome,
 } from "../score/result.ts";
+import { MemoryGate } from "../speed/budget/budget.ts";
 import { hashContent, loadResultCache, type ResultCache } from "../speed/cache.ts";
-import type { CoverageIndex } from "../speed/coverage.ts";
+import type { CoverageIndex } from "../speed/coverage-index/index.ts";
 import { createSandbox, type ProjectSandbox } from "../speed/sandbox.ts";
 import { buildPlan, restoreFile, writeMutant } from "../speed/work.ts";
-import { runTestCommandAsync } from "./runner.ts";
+import { runTest } from "./runner.ts";
 import { computeTimeoutMs } from "./timeout.ts";
 
 export type Plan = {
@@ -35,11 +37,15 @@ export type ExecuteOptions = {
   readonly coverage?: CoverageIndex;
   readonly timeoutFactor?: number;
   readonly cache?: ResultCache;
+  readonly gate?: MemoryGate;
+  readonly signal?: AbortSignal;
 };
 
 function executeMutations(opts: ExecuteOptions): Effect.Effect<readonly MutationResult[], never> {
-  return Effect.promise(() => runMutants(opts));
+  return Effect.promise(() => trackRun(runMutants(opts)));
 }
+
+export { drainRuns as drainMutationRuns } from "../active-runs.ts";
 
 async function runMutants(opts: ExecuteOptions): Promise<readonly MutationResult[]> {
   const root = opts.projectRoot ?? process.cwd();
@@ -101,11 +107,18 @@ async function runPending(
   state: { finished: number },
 ): Promise<void> {
   const root = opts.projectRoot ?? process.cwd();
-  const count = Math.max(1, Math.min(opts.concurrency ?? 1, pending.length));
-  const template = await createSandbox(root);
+  const admitted =
+    opts.gate === undefined
+      ? (opts.concurrency ?? 1)
+      : await opts.gate.admit(opts.concurrency ?? 1);
+  const count = Math.max(1, Math.min(admitted, pending.length));
   const workers: ProjectSandbox[] = [];
   try {
-    for (let i = 0; i < count; i++) workers.push(await template.duplicate());
+    workers.push(await createSandbox(root));
+    for (let i = 1; i < count; i++) {
+      const first = workers[0];
+      if (first !== undefined) workers.push(await first.duplicate());
+    }
     const cursor = { next: 0 };
     const errors: unknown[] = [];
     await Promise.all(
@@ -121,7 +134,6 @@ async function runPending(
     if (failure !== undefined) throw failure;
   } finally {
     await Promise.all(workers.map((worker) => worker.remove()));
-    await template.remove();
   }
 }
 
@@ -136,6 +148,7 @@ async function drainWorker(
   state: { finished: number },
 ): Promise<void> {
   for (;;) {
+    if (opts.signal?.aborted) return;
     const slot = cursor.next;
     cursor.next += 1;
     if (slot >= pending.length) return;
@@ -158,7 +171,14 @@ async function runSlot(
   const site = opts.sites[index];
   const plan = plans[index];
   if (site === undefined || plan === undefined) return;
-  const result = await applyAndRun(opts, worker, site, plan.command, plan.timeoutMs);
+  if (opts.signal?.aborted) return;
+  if (opts.gate !== undefined) await opts.gate.acquire();
+  let result: MutationResult;
+  try {
+    result = await applyAndRun(opts, worker, site, plan.command, plan.timeoutMs);
+  } finally {
+    opts.gate?.release();
+  }
   const stored = result.toStored();
   if (stored !== null) cache.remember(plan.key, stored);
   results[index] = result;
@@ -196,7 +216,8 @@ async function classifyWritten(
 ): Promise<MutationResult> {
   const started = performance.now();
   try {
-    const run = await runTestCommandAsync(command, timeoutMs, { cwd: worker.root });
+    const run = await runTest({ command, timeoutMs, cwd: worker.root, signal: opts.signal });
+    opts.gate?.observe(run.peakRssKb);
     const testOutput = [run.stdout, run.stderr]
       .filter((part) => part.length > 0)
       .join("\n")
@@ -241,7 +262,13 @@ async function confirmFullSuite(
   if (sourceBunfig === null || relaxed === null || sourceBunfig === relaxed) return null;
   await Bun.write(sandboxBunfigPath, sourceBunfig);
   try {
-    const run = await runTestCommandAsync(opts.testCommand, timeoutMs, { cwd: worker.root });
+    const run = await runTest({
+      command: opts.testCommand,
+      timeoutMs,
+      cwd: worker.root,
+      signal: opts.signal,
+    });
+    opts.gate?.observe(run.peakRssKb);
     const testOutput = [run.stdout, run.stderr]
       .filter((part) => part.length > 0)
       .join("\n")
