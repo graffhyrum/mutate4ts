@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test, describe, beforeAll } from "bun:test";
 import { chmod, mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -15,64 +15,107 @@ test("exit codes and git text are normalized", () => {
   expect(gitText(Buffer.from("false\n"))).toBe("false");
 });
 
-test("a git root gets core.hooksPath set to .githooks", async () => {
-  await withRepo(async (dir) => {
-    expect(setupHooks(dir)).toBe(0);
+describe("a git root gets core.hooksPath set to .githooks", () => {
+  let exit: number;
+  let pathValue: string | undefined;
 
-    expect(await hooksPath(dir)).toBe(".githooks");
+  beforeAll(async () => {
+    await withRepo(async (dir) => {
+      exit = setupHooks(dir);
+
+      pathValue = await hooksPath(dir);
+    });
+  });
+
+  test("a git root gets core.hooksPath set to .githooks", () => {
+    expect(exit).toBe(0);
+    expect(pathValue).toBe(".githooks");
   });
 });
 
-test("a subdirectory and a non-repo skip the config write", async () => {
-  await withRepo(async (dir) => {
-    const sub = path.join(dir, "pkg");
+describe("a subdirectory and a non-repo skip the config write", () => {
+  let subExit: number;
+  let rootPath: string | undefined;
+  let outsideExit: number;
+  let missingExit: number;
 
-    await mkdir(sub);
+  beforeAll(async () => {
+    await withRepo(async (dir) => {
+      const sub = path.join(dir, "pkg");
 
-    expect(setupHooks(sub)).toBe(0);
+      await mkdir(sub);
 
-    expect(await hooksPath(dir)).toBeUndefined();
-  });
+      subExit = setupHooks(sub);
 
-  const outside = await mkdtemp(path.join(tmpdir(), "mutate4ts-hooks-"));
-
-  try {
-    expect(setupHooks(outside)).toBe(0);
-    expect(setupHooks(path.join(outside, "missing"))).toBe(0);
-  } finally {
-    await rm(outside, { recursive: true, force: true });
-  }
-});
-
-test("main points core.hooksPath at .githooks", async () => {
-  await withRepo(async (dir) => {
-    await exclusive(async () => {
-      const cwd = process.cwd();
-
-      process.chdir(dir);
-
-      try {
-        expect(main()).toBe(0);
-      } finally {
-        process.chdir(cwd);
-      }
+      rootPath = await hooksPath(dir);
     });
 
-    expect(await hooksPath(dir)).toBe(".githooks");
+    const outside = await mkdtemp(path.join(tmpdir(), "mutate4ts-hooks-"));
+
+    try {
+      outsideExit = setupHooks(outside);
+
+      missingExit = setupHooks(path.join(outside, "missing"));
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  test("a subdirectory and a non-repo skip the config write", () => {
+    expect(subExit).toBe(0);
+    expect(rootPath).toBeUndefined();
+    expect(outsideExit).toBe(0);
+    expect(missingExit).toBe(0);
   });
 });
 
-test("a read-only git dir returns the git failure", async () => {
-  await withRepo(async (dir) => {
-    const gitDir = path.join(dir, ".git");
+describe("main points core.hooksPath at .githooks", () => {
+  let exit: number;
+  let pathValue: string | undefined;
 
-    await chmod(gitDir, 0o555);
+  beforeAll(async () => {
+    await withRepo(async (dir) => {
+      await exclusive(async () => {
+        const cwd = process.cwd();
 
-    try {
-      expect(setupHooks(dir)).not.toBe(0);
-    } finally {
-      await chmod(gitDir, 0o755);
-    }
+        process.chdir(dir);
+
+        try {
+          exit = main();
+        } finally {
+          process.chdir(cwd);
+        }
+      });
+
+      pathValue = await hooksPath(dir);
+    });
+  });
+
+  test("main points core.hooksPath at .githooks", () => {
+    expect(exit).toBe(0);
+    expect(pathValue).toBe(".githooks");
+  });
+});
+
+describe("a read-only git dir returns the git failure", () => {
+  let exit: number;
+
+  beforeAll(async () => {
+    await withRepo(async (dir) => {
+      const gitDir = path.join(dir, ".git");
+
+      await chmod(gitDir, 0o555);
+
+      try {
+        exit = setupHooks(dir);
+      } finally {
+        await chmod(gitDir, 0o755);
+      }
+    });
+  });
+
+  test("a read-only git dir returns the git failure", () => {
+    expect(exit).not.toBe(0);
   });
 });
 

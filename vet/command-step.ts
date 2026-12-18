@@ -15,6 +15,7 @@ export type CommandStepOptions = {
   readonly env?: Record<string, string | undefined>;
   readonly live?: boolean;
   readonly kill?: (pid: number, signal: string | number) => true;
+  readonly onSpawn?: (pid: number) => void;
   readonly capture?: (stream: ReadableStream<Uint8Array> | number | null | undefined) => {
     readonly wait: (timeoutMs: number | null) => Promise<StreamCaptureResult>;
   };
@@ -50,6 +51,8 @@ function spawnCommand(argv: readonly string[], options: CommandStepOptions) {
       detached: true,
       env: commandEnv(options.env),
     });
+
+    options.onSpawn?.(proc.pid);
 
     return { ok: true, proc };
   } catch (error) {

@@ -1,5 +1,5 @@
 import { expect, test, describe } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main, runStep } from "./vet.ts";
@@ -96,13 +96,15 @@ describe("runCommandStep", () => {
 
   test("an aborted command is cancelled", async () => {
     const controller = new AbortController();
+    const start = startSignal();
 
     const running = runCommandStep(["bun", "-e", "setTimeout(() => {}, 5000)"], {
       signal: controller.signal,
       killTimeoutMs: 1,
+      onSpawn: start.onSpawn,
     });
 
-    await Bun.sleep(10);
+    await start.started;
 
     controller.abort();
 
@@ -111,9 +113,12 @@ describe("runCommandStep", () => {
 
   test("a command that ignores SIGTERM is killed after the timeout", async () => {
     const controller = new AbortController();
-    const marker = join(tmpdir(), `mutate4ts-escalation-${process.pid}-${Date.now()}.txt`);
+    const dir = mkdtempSync(join(tmpdir(), "mutate4ts-escalation-"));
+    const marker = join(dir, "ready");
 
     try {
+      const ready = markerReady(dir, "ready");
+
       const running = runCommandStep(
         [
           process.execPath,
@@ -123,7 +128,7 @@ describe("runCommandStep", () => {
         { signal: controller.signal, killTimeoutMs: 50 },
       );
 
-      for (let i = 0; i < 100 && !existsSync(marker); i++) await Bun.sleep(10);
+      await ready;
 
       expect(existsSync(marker)).toBe(true);
 
@@ -133,22 +138,25 @@ describe("runCommandStep", () => {
 
       expect(await running).toMatchObject({ kind: "cancelled" });
     } finally {
-      rmSync(marker, { force: true });
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
   test("a surviving descendant is stopped in live and captured mode", async () => {
     const dir = mkdtempSync(join(tmpdir(), "mutate4ts-group-"));
-    const script = join(dir, "descendant.sh");
-    const marker = join(dir, "survived");
 
     try {
-      await Bun.write(script, `trap '' TERM; sleep 1; touch ${marker}\n`);
-
-      chmodSync(script, 0o755);
-
       for (const live of [true, false]) {
         const controller = new AbortController();
+        const script = join(dir, `descendant-${live}.sh`);
+        const started = join(dir, `started-${live}`);
+        const survivor = join(dir, `survived-${live}`);
+
+        await Bun.write(script, `touch ${started}; trap '' TERM; sleep 1; touch ${survivor}\n`);
+
+        chmodSync(script, 0o755);
+
+        const descendantReady = markerReady(dir, `started-${live}`);
 
         const running = runCommandStep(["sh", "-c", `${script} & sleep 0.2; exit 0`], {
           signal: controller.signal,
@@ -156,13 +164,13 @@ describe("runCommandStep", () => {
           killTimeoutMs: 100,
         });
 
-        await Bun.sleep(20);
+        await descendantReady;
 
         controller.abort();
 
         expect((await running).kind).toBe("cancelled");
 
-        expect(existsSync(marker)).toBe(false);
+        expect(existsSync(survivor)).toBe(false);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -177,13 +185,15 @@ describe("runCommandStep", () => {
 
   test("a null kill timeout still cancels", async () => {
     const controller = new AbortController();
+    const start = startSignal();
 
     const running = runCommandStep(["bun", "-e", "setTimeout(() => {}, 5000)"], {
       signal: controller.signal,
       killTimeoutMs: null,
+      onSpawn: start.onSpawn,
     });
 
-    await Bun.sleep(10);
+    await start.started;
 
     controller.abort();
 
@@ -248,13 +258,15 @@ describe("runCommandStep", () => {
 
   test("an aborted live command is cancelled", async () => {
     const controller = new AbortController();
+    const start = startSignal();
 
     const running = runCommandStep(["bun", "-e", "setTimeout(() => {}, 5000)"], {
       live: true,
       signal: controller.signal,
+      onSpawn: start.onSpawn,
     });
 
-    await Bun.sleep(10);
+    await start.started;
 
     controller.abort();
 
@@ -263,16 +275,18 @@ describe("runCommandStep", () => {
 
   test("a failed process-group signal still cancels", async () => {
     const controller = new AbortController();
+    const start = startSignal();
 
     const running = runCommandStep(["bun", "-e", "setTimeout(() => {}, 5000)"], {
       signal: controller.signal,
       killTimeoutMs: null,
+      onSpawn: start.onSpawn,
       kill: () => {
         throw new Error("no process group");
       },
     });
 
-    await Bun.sleep(10);
+    await start.started;
 
     controller.abort();
 
@@ -324,6 +338,28 @@ describe("runStep", () => {
     ).toMatchObject({ kind: "failed", exitCode: 7, stderr: "captured" });
   });
 });
+
+function markerReady(dir: string, name: string) {
+  return new Promise<void>((resolve) => {
+    const watcher = watch(dir, (_event, filename) => {
+      if (filename !== name) return;
+
+      watcher.close();
+
+      resolve();
+    });
+  });
+}
+
+function startSignal() {
+  let notify = () => {};
+
+  const started = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+
+  return { started, onSpawn: () => notify() };
+}
 
 function collectText() {
   const out: string[] = [];

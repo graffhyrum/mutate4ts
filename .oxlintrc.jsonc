@@ -3,28 +3,6 @@
   "extends": ["./node_modules/@interfere/landmines/configs/all.json"],
   "categories": {},
   "rules": {
-    "landmines/no-cold-start-in-test": [
-      "error",
-      {
-        "allow": {
-          "test/acceptance.test.ts": 9,
-          "test/file-contract.test.ts": 17,
-          "git-hooks/pre-commit.test.ts": 5,
-          "git-hooks/setup-hooks.test.ts": 7,
-        },
-      },
-    ],
-    "landmines/no-fixed-sleep": [
-      "error",
-      {
-        "allow": {
-          "src/cli/run/main.test.ts": 2,
-          "src/engine/run/runner.test.ts": 1,
-          "quality-gate/capture.test.ts": 6,
-          "quality-gate/vet.test.ts": 1,
-        },
-      },
-    ],
     // The vet gates, split build steps and git-hook entrypoints keep their
     // established task names and TypeScript entrypoints. Renaming them to
     // standard tasks would erase the documented gate layout (README, AGENTS.md,

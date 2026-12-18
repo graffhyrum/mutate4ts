@@ -682,15 +682,13 @@ test("render formats durations, glyphs, aborted summaries, and clamped rows", as
 
   reporter.onEvent(GateEvent.stepStarted(long));
 
+  reporter.onEvent(GateEvent.stepFinished(report("d", "cancelled", 4)));
+
+  reporter.onEvent(GateEvent.stepSkipped(long));
+
   reporter.onEvent(GateEvent.stepFinished(report("b", "passed", 1500)));
 
   reporter.onEvent(GateEvent.stepFinished(report("c", "failed", 3)));
-
-  reporter.onEvent(GateEvent.stepFinished(report("d", "cancelled", 4)));
-
-  reporter.onEvent(GateEvent.stepSkipped(summary("b")));
-
-  await Bun.sleep(5);
 
   reporter.dispose();
 

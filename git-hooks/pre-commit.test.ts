@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test, describe, beforeAll } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -252,63 +252,76 @@ test("spawnEnv prepends the local bin and keeps Windows Path", () => {
   expect(empty.PATH?.includes("node_modules")).toBe(true);
 });
 
-test("main reports a partial stage and a format failure", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-commit-"));
+describe("main on a real repository", () => {
+  let partialStageExit: number;
+  let formatFailureExit: number;
+  let cleanExit: number;
+  let cleanRecord: Metric;
 
-  try {
-    await git(["init", "-q", "-b", "main"], dir);
+  beforeAll(async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-commit-"));
 
-    const file = path.join(dir, "a.ts");
+    try {
+      await git(["init", "-q", "-b", "main"], dir);
 
-    await Bun.write(file, "export const value = 1;\n");
+      const file = path.join(dir, "a.ts");
 
-    await git(["add", "--", "a.ts"], dir);
+      await Bun.write(file, "export const value = 1;\n");
 
-    await Bun.write(file, "export const value = 2;\n");
+      await git(["add", "--", "a.ts"], dir);
 
-    expect(await inDir(dir, main)).toBe(1);
+      await Bun.write(file, "export const value = 2;\n");
 
-    await git(["add", "--", "a.ts"], dir);
+      partialStageExit = await inDir(dir, main);
 
-    await Bun.write(file, "export const value=1\n");
+      await git(["add", "--", "a.ts"], dir);
 
-    await git(["add", "--", "a.ts"], dir);
+      await Bun.write(file, "export const value=1\n");
 
-    expect(await inDir(dir, main)).toBe(1);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
+      await git(["add", "--", "a.ts"], dir);
 
-test("main records a clean index", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-commit-"));
+      formatFailureExit = await inDir(dir, main);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
 
-  try {
-    await git(["init", "-q", "-b", "main"], dir);
+    const cleanDir = await mkdtemp(path.join(tmpdir(), "mutate4ts-commit-"));
 
-    await exclusive(async () => {
-      const cwd = process.cwd();
+    try {
+      await git(["init", "-q", "-b", "main"], cleanDir);
 
-      process.chdir(dir);
+      await exclusive(async () => {
+        const cwd = process.cwd();
 
-      try {
-        expect(await main()).toBe(0);
-      } finally {
-        process.chdir(cwd);
-      }
-    });
+        process.chdir(cleanDir);
 
-    const text = await Bun.file(path.join(dir, ".vet-metrics.jsonl")).text();
+        try {
+          cleanExit = await main();
+        } finally {
+          process.chdir(cwd);
+        }
+      });
 
-    const record = metricOf(JSON.parse(text));
+      const text = await Bun.file(path.join(cleanDir, ".vet-metrics.jsonl")).text();
 
-    expect(record.hook).toBe("pre-commit");
-    expect(record.exitCode).toBe(0);
-    expect(record.fileCount).toBe(0);
-    expect(record.failedStep).toBeNull();
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+      cleanRecord = metricOf(JSON.parse(text));
+    } finally {
+      await rm(cleanDir, { recursive: true, force: true });
+    }
+  });
+
+  test("main reports a partial stage and a format failure", () => {
+    expect(partialStageExit).toBe(1);
+    expect(formatFailureExit).toBe(1);
+  });
+
+  test("main records a clean index", () => {
+    expect(cleanExit).toBe(0);
+    expect(cleanRecord.hook).toBe("pre-commit");
+    expect(cleanRecord.exitCode).toBe(0);
+    expect(cleanRecord.fileCount).toBe(0);
+    expect(cleanRecord.failedStep).toBeNull();
+  });
 });
 
 async function run(

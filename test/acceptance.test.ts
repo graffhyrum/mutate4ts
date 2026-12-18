@@ -27,18 +27,33 @@ function writeTempProject(dir: string, files: Record<string, string>) {
 }
 
 describe("mutate4ts CLI", () => {
+  let nonTsResult: ReturnType<typeof run>;
+  let missingScanResult: ReturnType<typeof run>;
+  let invalidLinesResult: ReturnType<typeof run>;
+  let genericsScanResult: ReturnType<typeof run>;
+
+  beforeAll(() => {
+    nonTsResult = run(["--report", "json", "somefile.js"]);
+
+    missingScanResult = run(["--scan", "test/fixtures/does-not-exist.ts"]);
+
+    invalidLinesResult = run(["--lines", "abc", "test/fixtures/sample.ts"]);
+
+    genericsScanResult = run(["--scan", "test/fixtures/generics.ts"]);
+  });
+
   test("ignores a non-TypeScript path in the legacy positional", () => {
-    const result = run(["--report", "json", "somefile.js"]);
+    expect(nonTsResult.exitCode).toBe(0);
 
-    expect(result.exitCode).toBe(0);
-
-    const doc = JSON.parse(result.stdout);
+    const doc = JSON.parse(nonTsResult.stdout);
 
     expect(doc.files).toEqual([]);
   });
 
   describe("boolean mutations detected and killed by tests", () => {
     let tempDir: string;
+    let stdout: string;
+    let exitCode: number;
 
     beforeAll(() => {
       tempDir = mkdtempSync(join(tmpdir(), "mutate4ts-bool-"));
@@ -52,6 +67,15 @@ describe("mutate4ts CLI", () => {
           "",
         ].join("\n"),
       });
+
+      const result = Bun.spawnSync(
+        ["bun", "run", cli, "--test-command", "bun test", "src/target.ts"],
+        { cwd: tempDir },
+      );
+
+      stdout = result.stdout.toString();
+
+      exitCode = result.exitCode;
     });
 
     afterAll(() => {
@@ -59,20 +83,15 @@ describe("mutate4ts CLI", () => {
     });
 
     test("KILLED when test catches boolean mutation", () => {
-      const result = Bun.spawnSync(
-        ["bun", "run", cli, "--test-command", "bun test", "src/target.ts"],
-        { cwd: tempDir },
-      );
-
-      const stdout = result.stdout.toString();
-
       expect(stdout).toContain("KILLED");
-      expect(result.exitCode).toBe(0);
+      expect(exitCode).toBe(0);
     });
   });
 
   describe("exit code 1 when a mutation survives", () => {
     let tempDir: string;
+    let stdout: string;
+    let exitCode: number;
 
     beforeAll(() => {
       tempDir = mkdtempSync(join(tmpdir(), "mutate4ts-survive-"));
@@ -86,23 +105,29 @@ describe("mutate4ts CLI", () => {
           "",
         ].join("\n"),
       });
-    });
 
-    afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
-
-    test("exits 1 and reports SURVIVED", () => {
       const result = Bun.spawnSync(
         ["bun", "run", cli, "--test-command", "bun test", "src/target.ts"],
         { cwd: tempDir },
       );
 
-      expect(result.stdout.toString()).toContain("SURVIVED");
-      expect(result.exitCode).toBe(1);
+      stdout = result.stdout.toString();
+
+      exitCode = result.exitCode;
+    });
+
+    afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
+
+    test("exits 1 and reports SURVIVED", () => {
+      expect(stdout).toContain("SURVIVED");
+      expect(exitCode).toBe(1);
     });
   });
 
   describe("exit code 3 when a mutation errors", () => {
     let tempDir: string;
+    let stdout: string;
+    let exitCode: number;
 
     beforeAll(() => {
       tempDir = mkdtempSync(join(tmpdir(), "mutate4ts-error-"));
@@ -110,11 +135,7 @@ describe("mutate4ts CLI", () => {
       writeTempProject(tempDir, {
         "src/target.ts": "export function isTrue() { return true; }\n",
       });
-    });
 
-    afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
-
-    test("exits 3 when the test command cannot be spawned after the baseline", () => {
       const script = join(tempDir, "once.sh");
 
       writeFileSync(script, '#!/bin/sh\nrm -- "$0"\n', { mode: 0o755 });
@@ -123,13 +144,23 @@ describe("mutate4ts CLI", () => {
         cwd: tempDir,
       });
 
-      expect(result.stdout.toString()).toContain("ERROR");
-      expect(result.exitCode).toBe(3);
+      stdout = result.stdout.toString();
+
+      exitCode = result.exitCode;
+    });
+
+    afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
+
+    test("exits 3 when the test command cannot be spawned after the baseline", () => {
+      expect(stdout).toContain("ERROR");
+      expect(exitCode).toBe(3);
     });
   });
 
   describe("exit code 4 when restoring the source fails", () => {
     let tempDir: string;
+    let stderr: string;
+    let exitCode: number;
 
     beforeAll(() => {
       tempDir = mkdtempSync(join(tmpdir(), "mutate4ts-restore-"));
@@ -137,11 +168,7 @@ describe("mutate4ts CLI", () => {
       writeTempProject(tempDir, {
         "src/target.ts": "export function isTrue() { return true; }\n",
       });
-    });
 
-    afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
-
-    test("exits 4 and names the file that may still be mutated", () => {
       const script = join(tempDir, "break-restore.sh");
 
       const body = [
@@ -157,9 +184,15 @@ describe("mutate4ts CLI", () => {
         cwd: tempDir,
       });
 
-      const stderr = result.stderr.toString();
+      stderr = result.stderr.toString();
 
-      expect(result.exitCode).toBe(4);
+      exitCode = result.exitCode;
+    });
+
+    afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
+
+    test("exits 4 and names the file that may still be mutated", () => {
+      expect(exitCode).toBe(4);
       expect(stderr).toMatch(/^Error: /m);
       expect(stderr).toContain("src/target.ts");
       expect(stderr).toContain("may still contain a mutation");
@@ -169,6 +202,8 @@ describe("mutate4ts CLI", () => {
 
   describe("baseline test failure exits with code 2", () => {
     let tempDir: string;
+    let stderr: string;
+    let exitCode: number;
 
     beforeAll(() => {
       tempDir = mkdtempSync(join(tmpdir(), "mutate4ts-fail-"));
@@ -182,6 +217,15 @@ describe("mutate4ts CLI", () => {
           "",
         ].join("\n"),
       });
+
+      const result = Bun.spawnSync(
+        ["bun", "run", cli, "--test-command", "bun test", "src/target.ts"],
+        { cwd: tempDir },
+      );
+
+      stderr = result.stderr.toString();
+
+      exitCode = result.exitCode;
     });
 
     afterAll(() => {
@@ -189,37 +233,29 @@ describe("mutate4ts CLI", () => {
     });
 
     test("exits with code 2, an Error line and no stack trace when baseline tests fail", () => {
-      const result = Bun.spawnSync(
-        ["bun", "run", cli, "--test-command", "bun test", "src/target.ts"],
-        { cwd: tempDir },
-      );
-
-      expect(result.exitCode).toBe(2);
-      expect(result.stderr.toString()).toContain("Error: BaselineFailedError");
-      expect(result.stderr.toString()).not.toContain("    at ");
+      expect(exitCode).toBe(2);
+      expect(stderr).toContain("Error: BaselineFailedError");
+      expect(stderr).not.toContain("    at ");
     });
   });
 
   test("skips a missing source file in --scan mode", () => {
-    const result = run(["--scan", "test/fixtures/does-not-exist.ts"]);
-
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("No mutation sites found");
+    expect(missingScanResult.exitCode).toBe(0);
+    expect(missingScanResult.stdout).toContain("No mutation sites found");
   });
 
   test("rejects invalid --lines value", () => {
-    const result = run(["--lines", "abc", "test/fixtures/sample.ts"]);
-
-    expect(result.exitCode).toBe(2);
-    expect(result.stderr).toContain("Invalid");
+    expect(invalidLinesResult.exitCode).toBe(2);
+    expect(invalidLinesResult.stderr).toContain("Invalid");
   });
 
   test("--scan on generics fixture ignores generic angle brackets", () => {
-    const result = run(["--scan", "test/fixtures/generics.ts"]);
+    expect(genericsScanResult.exitCode).toBe(0);
 
-    expect(result.exitCode).toBe(0);
+    const siteLines = genericsScanResult.stdout
+      .split("\n")
+      .filter((l) => l.includes("generics.ts:"));
 
-    const siteLines = result.stdout.split("\n").filter((l) => l.includes("generics.ts:"));
     const hasCompare = siteLines.some((l) => l.includes("generics.ts:10:"));
 
     expect(hasCompare).toBe(true);

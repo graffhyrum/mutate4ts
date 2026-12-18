@@ -285,15 +285,13 @@ describe("cli-run entrypoints", () => {
 
     process.emit("SIGINT");
 
-    await Bun.sleep(20);
+    await Effect.runPromise(fiber.await);
 
     const first = fiber.unsafePoll();
 
     expect(first).not.toBeNull();
 
     process.emit("SIGINT");
-
-    await Bun.sleep(20);
 
     expect(fiber.unsafePoll()).toBe(first);
   });

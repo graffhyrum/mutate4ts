@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTest, runTestCommand, runTestCommandAsync } from "./runner.ts";
@@ -152,27 +152,23 @@ describe("runTest", () => {
     const marker = join(markerDir, "pid.txt");
 
     try {
+      const childReady = new Promise<number>((resolve) => {
+        const watcher = watch(markerDir, (_event, filename) => {
+          if (filename !== "pid.txt") return;
+
+          watcher.close();
+
+          resolve(Number(readFileSync(marker, "utf8")));
+        });
+      });
+
       const promise = runTest({
         command: ["sh", "-c", `sleep 30 & echo $! > ${marker}; wait`],
         timeoutMs: 5000,
         cwd: tmpdir(),
       });
 
-      let child = 0;
-
-      for (let i = 0; i < 100; i++) {
-        try {
-          const parsed = Number(readFileSync(marker, "utf8"));
-
-          if (Number.isInteger(parsed) && parsed > 0) {
-            child = parsed;
-
-            break;
-          }
-        } catch {}
-
-        await Bun.sleep(10);
-      }
+      const child = await childReady;
 
       killActiveProcesses();
 
