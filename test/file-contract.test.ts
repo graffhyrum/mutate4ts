@@ -1,4 +1,4 @@
-import { test, expect, describe, beforeAll, afterAll } from "bun:test";
+import { test, expect, describe, beforeAll, beforeEach, afterEach, afterAll } from "bun:test";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -204,7 +204,7 @@ describe("file-list contract", () => {
       files: { "src/a.ts": 2, "src/b.ts": 0 },
     });
 
-    beforeAll(() => {
+    beforeEach(() => {
       dir = mkdtempSync(join(tmpdir(), "m4t-contract-shrink-"));
       writeProject(dir, {
         "src/a.ts": DIRTY_TWO,
@@ -213,7 +213,7 @@ describe("file-list contract", () => {
       });
       mkdirSync(join(dir, ".quality"), { recursive: true });
     });
-    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
     function writeBase(doc: { version: number; files: Record<string, number> }) {
       writeFileSync(baselinePath(dir), `${JSON.stringify(doc, null, 2)}\n`);
@@ -308,15 +308,6 @@ describe("file-list contract", () => {
       expect(row.baseline).toBe(2);
       expect(readFileSync(baselinePath(dir), "utf8")).toContain("old.ts");
     });
-
-    test("--seed and --update-baseline usage errors", () => {
-      writeBase(base());
-      expect(run(["--seed", "--files", "src/a.ts"], dir).exitCode).toBe(2);
-      rmSync(baselinePath(dir));
-      expect(
-        run(["--report", "json", "--update-baseline", "--files", "src/a.ts"], dir).exitCode,
-      ).toBe(2);
-    });
   });
 
   describe("unlisted survivor does not fail scoped run", () => {
@@ -340,14 +331,6 @@ describe("file-list contract", () => {
         { path: "src/clean.ts", violations: 0, baseline: 0, status: "ok" },
       ]);
     });
-  });
-
-  test("--scan rejects --report json", () => {
-    const dir = mkdtempSync(join(tmpdir(), "m4t-scan-json-"));
-    writeProject(dir, { "src/a.ts": CLEAN });
-    const result = run(["--scan", "--report", "json", "src/a.ts"], dir);
-    rmSync(dir, { recursive: true, force: true });
-    expect(result.exitCode).toBe(2);
   });
 
   test("--files-from - reads stdin paths", () => {

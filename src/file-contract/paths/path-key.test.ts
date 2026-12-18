@@ -2,8 +2,11 @@ import { test, expect, describe } from "bun:test";
 import { normalizeBaselineKey, UsageError } from "./path-key.ts";
 
 describe("normalizeBaselineKey", () => {
-  test("strips leading ./ and normalizes slashes", () => {
+  test("strips a leading ./", () => {
     expect(normalizeBaselineKey("./src/a.ts")).toBe("src/a.ts");
+  });
+
+  test("normalizes backslashes", () => {
     expect(normalizeBaselineKey("src\\b.ts")).toBe("src/b.ts");
   });
 
