@@ -55,7 +55,6 @@ function runTestCommand(
 ): RunResult {
   const result = Bun.spawnSync([...command], {
     timeout: timeoutMs,
-    // Own session so a timeout can signal the whole tree, not only the direct child.
     detached: true,
     killSignal: "SIGKILL",
     cwd: opts.cwd,

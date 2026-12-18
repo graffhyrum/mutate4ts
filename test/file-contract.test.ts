@@ -39,7 +39,6 @@ function writeProject(dir: string, files: Record<string, string>): void {
   }
 }
 
-/** Two boolean literals on lines 2 and 5 for --lines 2,5. */
 const DIRTY_TWO = [
   "export function a() {",
   "  return true;",

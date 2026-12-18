@@ -41,7 +41,6 @@ function computeProcessExit(
 ): number {
   if (baselineFail) return Math.max(1, toolExitCode);
   if (baseline) {
-    // Mutation survivors are gated by the baseline; only errored mutants retain exit 3.
     return toolExitCode >= 3 ? toolExitCode : 0;
   }
   return toolExitCode;

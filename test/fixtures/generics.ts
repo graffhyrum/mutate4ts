@@ -1,4 +1,3 @@
-// Angle brackets in generics should NOT be treated as comparison operators
 function identity<T>(value: T): T {
   return value;
 }

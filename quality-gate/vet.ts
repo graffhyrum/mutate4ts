@@ -34,8 +34,6 @@ export type StepRun = (
   signal: AbortSignal,
 ) => Promise<StepOutcome>;
 
-// fmt formats sources, so it runs first. crap4ts reads the lcov written by
-// test:coverage. Mutation testing runs ad hoc via bun run self-gate.
 const steps: readonly VetStep[] = [
   {
     id: "fmt",
@@ -153,7 +151,7 @@ export function preflight(plan: readonly VetStep[]): string | null {
     const sub = step.argv[1];
     if (step.argv[0] !== "bun" || sub === undefined || sub === "run") continue;
     if (BUN_BUILTINS.has(sub)) continue;
-    return `vet: bun has no built-in "${sub}" for step "${step.id}"; upgrade bun or update scripts/vet.ts`;
+    return `vet: bun has no built-in "${sub}" for step "${step.id}"; upgrade bun or update quality-gate/vet.ts`;
   }
   return null;
 }

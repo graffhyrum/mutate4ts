@@ -2,7 +2,7 @@
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (key.startsWith("GIT_")) delete env[key];
 const result = Bun.spawnSync(
-  ["bun", "scripts/gate/pre-push.ts", "pre-merge-commit"],
+  ["bun", "git-hooks/pre-push.ts", "pre-merge-commit"],
   {
     stdin: "inherit",
     stdout: "inherit",

@@ -24,7 +24,7 @@ const BUNFIG = ["[test]", "coverageThreshold = 0.95", "coverageSkipTestFiles = t
   "\n",
 );
 
-const HELP = `Usage: bun scripts/bench/fixture.ts --root <dir> [--tests <n>] [--sources <n>]`;
+const HELP = `Usage: bun bench/project.fixture.ts --root <dir> [--tests <n>] [--sources <n>]`;
 
 async function main(): Promise<void> {
   const parsed = parseArgs({

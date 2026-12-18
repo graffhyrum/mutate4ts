@@ -3,7 +3,7 @@
   "extends": [
     "./node_modules/@interfere/landmines/configs/correctness.json",
     "./node_modules/@interfere/landmines/configs/suspicious.json",
-    //    "./node_modules/@interfere/landmines/configs/restriction.json",
+    "./node_modules/@interfere/landmines/configs/restriction.json",
     //    "./node_modules/@interfere/landmines/configs/style.json",
     //    "./node_modules/@interfere/landmines/configs/pedantic.json",
   ],
@@ -15,8 +15,8 @@
         "allow": {
           "test/acceptance.test.ts": 9,
           "test/file-contract.test.ts": 17,
-          "test/hooks/pre-commit.test.ts": 5,
-          "test/hooks/setup-hooks.test.ts": 7,
+          "git-hooks/pre-commit.test.ts": 5,
+          "git-hooks/setup-hooks.test.ts": 7,
         },
       },
     ],
@@ -26,11 +26,16 @@
         "allow": {
           "src/cli/run/main.test.ts": 2,
           "src/engine/run/runner.test.ts": 1,
-          "test/hooks/capture.test.ts": 6,
-          "test/hooks/vet.test.ts": 1,
+          "quality-gate/capture.test.ts": 6,
+          "quality-gate/vet.test.ts": 1,
         },
       },
     ],
+    // The vet gates, split build steps and git-hook entrypoints keep their
+    // established task names and TypeScript entrypoints. Renaming them to
+    // standard tasks would erase the documented gate layout (README, AGENTS.md,
+    // .githooks/) and break bun run vet, so the bespoke-script count is pinned.
+    "landmines/package-scripts": ["warn", { "allow": { "package.json": 16 } }],
     "no-restricted-properties": [
       "error",
       {

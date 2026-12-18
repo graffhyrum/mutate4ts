@@ -2,10 +2,10 @@
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-type CoverageModule = typeof import("../../src/engine/speed/coverage-index/collect.ts");
-type SandboxModule = typeof import("../../src/engine/speed/sandbox.ts");
+type CoverageModule = typeof import("../src/engine/speed/coverage-index/collect.ts");
+type SandboxModule = typeof import("../src/engine/speed/sandbox.ts");
 
-const HELP = `Usage: bun scripts/bench/phases.ts --engine <dir> --target <dir> [--concurrency <n>] [--coverage-module <path>]`;
+const HELP = `Usage: bun bench/phases.ts --engine <dir> --target <dir> [--concurrency <n>] [--coverage-module <path>]`;
 
 async function main(): Promise<void> {
   const parsed = parseArgs({

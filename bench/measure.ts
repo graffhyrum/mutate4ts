@@ -86,7 +86,7 @@ const SAMPLE_MS = 100;
 const WATCH_MS = 25;
 const WATCH_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 
-const HELP = `Usage: bun scripts/bench/measure.ts --label <name> --engine <dir> --target <dir> --files <list> --out <dir> [--concurrency <n>] [--no-cache]`;
+const HELP = `Usage: bun bench/measure.ts --label <name> --engine <dir> --target <dir> --files <list> --out <dir> [--concurrency <n>] [--no-cache]`;
 
 async function main(): Promise<void> {
   const parsed = parseArgs({

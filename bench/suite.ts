@@ -2,7 +2,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { makeFixture, sourceKeys } from "./fixture.ts";
+import { makeFixture, sourceKeys } from "./project.fixture.ts";
 import { measureRun, type MeasureReport, type Outcome } from "./measure.ts";
 
 type Side = {
@@ -27,7 +27,7 @@ type Summary = {
   readonly exitCodes: readonly number[];
 };
 
-const HELP = `Usage: bun scripts/bench/suite.ts --base <dir> --new <dir> --out <dir> [--target <dir>] [--tests <n>] [--sources <n>] [--concurrency <n>] [--repeat <n>] [--file <path>]`;
+const HELP = `Usage: bun bench/suite.ts --base <dir> --new <dir> --out <dir> [--target <dir>] [--tests <n>] [--sources <n>] [--concurrency <n>] [--repeat <n>] [--file <path>]`;
 
 async function main(): Promise<void> {
   const parsed = parseArgs({

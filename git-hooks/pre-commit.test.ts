@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { bunSpawn, spawnEnv, writeSelectionFiles } from "../../scripts/gate/spawn.ts";
-import { commandRows, extensionOf, main, runPreCommit } from "../../scripts/pre-commit.ts";
-import { exclusive } from "./lock.ts";
+import { bunSpawn, spawnEnv, writeSelectionFiles } from "./spawn.ts";
+import { commandRows, extensionOf, main, runPreCommit } from "./pre-commit.ts";
+import { exclusive } from "./lock.test-utils.ts";
 
 type Metric = {
   readonly timestamp: string;

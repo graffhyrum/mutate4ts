@@ -7,7 +7,6 @@ class FileError extends Data.TaggedError("FileError")<{ path: string; cause: unk
   }
 }
 
-// Kept apart from FileError: after this failure the source file may still hold a mutation.
 class RestoreError extends Data.TaggedError("RestoreError")<{ path: string; cause: unknown }> {
   get message(): string {
     return `${this.path} may still contain a mutation. Restore it (for example from version control). Cause: ${causeMessage(this.cause)}`;

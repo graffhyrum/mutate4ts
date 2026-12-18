@@ -41,8 +41,6 @@ export async function capture(
   return new Capture(normalizeExitCode(exitCode), stdout, stderr);
 }
 
-// Live output for a long step. A buffered capture holds the whole log until
-// exit, so a runner shutdown leaves an empty log and a growing buffer.
 export async function stream(
   argv: readonly string[],
   options: CaptureOptions = {},

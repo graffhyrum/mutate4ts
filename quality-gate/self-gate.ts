@@ -1,8 +1,3 @@
-// Scores this checkout with the local CLI (check mode, not the npm bin).
-// The oracle is the unit suite. It does not spawn this CLI, so a mutant cannot
-// hang inside a nested mutation run. Scripts and fixtures stay out of this
-// pass: they are the gate harness and sample inputs, and step 5 still runs
-// the full suite.
 import { promises as fs } from "node:fs";
 
 const files: string[] = [];

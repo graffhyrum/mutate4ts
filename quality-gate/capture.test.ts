@@ -2,10 +2,10 @@ import { expect, test, describe } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { main, runStep } from "../../scripts/vet.ts";
-import { capture, stream } from "../../scripts/gate/capture.ts";
-import { runCommandStep } from "../../vet/command-step.ts";
-import { StreamCapture, StreamCaptureResult } from "../../vet/stream-capture.ts";
+import { main, runStep } from "./vet.ts";
+import { capture, stream } from "./capture.ts";
+import { runCommandStep } from "../vet/command-step.ts";
+import { StreamCapture, StreamCaptureResult } from "../vet/stream-capture.ts";
 
 describe("capture", () => {
   test("returns piped stdout and stderr with exit 0", async () => {

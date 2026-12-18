@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { chmod, mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { exclusive } from "./lock.ts";
-import { exitCodeOf, gitText, main, setupHooks } from "../../scripts/setup-hooks.ts";
+import { exclusive } from "./lock.test-utils.ts";
+import { exitCodeOf, gitText, main, setupHooks } from "./setup-hooks.ts";
 
 test("exit codes and git text are normalized", () => {
   expect(exitCodeOf(null)).toBe(1);
@@ -119,9 +119,9 @@ test("hook entrypoints invoke the bun scripts", async () => {
   const preCommit = await Bun.file(".githooks/pre-commit").text();
   const prePush = await Bun.file(".githooks/pre-push").text();
   const preMerge = await Bun.file(".githooks/pre-merge-commit").text();
-  expect(preCommit).toContain('["bun", "scripts/pre-commit.ts"]');
-  expect(prePush).toContain('["bun", "scripts/gate/pre-push.ts", "pre-push"]');
-  expect(preMerge).toContain('["bun", "scripts/gate/pre-push.ts", "pre-merge-commit"]');
+  expect(preCommit).toContain('["bun", "git-hooks/pre-commit.ts"]');
+  expect(prePush).toContain('["bun", "git-hooks/pre-push.ts", "pre-push"]');
+  expect(preMerge).toContain('["bun", "git-hooks/pre-push.ts", "pre-merge-commit"]');
   const stop = await Bun.file(".cursor/hooks.json").json();
   expect(stop).toEqual({
     version: 1,

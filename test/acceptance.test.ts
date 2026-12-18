@@ -69,7 +69,6 @@ describe("mutate4ts CLI", () => {
       tempDir = mkdtempSync(join(tmpdir(), "mutate4ts-survive-"));
       writeTempProject(tempDir, {
         "src/target.ts": "export function isTrue() { return true; }\n",
-        // The test calls the function but asserts nothing, so mutants survive.
         "src/target.test.ts": [
           'import { test } from "bun:test";',
           'import { isTrue } from "./target.ts";',
@@ -104,7 +103,6 @@ describe("mutate4ts CLI", () => {
     afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
 
     test("exits 3 when the test command cannot be spawned after the baseline", () => {
-      // Passes the baseline run, then deletes itself, so spawning it for the first mutant throws.
       const script = join(tempDir, "once.sh");
       writeFileSync(script, '#!/bin/sh\nrm -- "$0"\n', { mode: 0o755 });
       const result = Bun.spawnSync(["bun", "run", cli, "--test-command", script, "src/target.ts"], {
@@ -128,9 +126,6 @@ describe("mutate4ts CLI", () => {
     afterAll(() => rmSync(tempDir, { recursive: true, force: true }));
 
     test("exits 4 and names the file that may still be mutated", () => {
-      // Baseline passes. The first mutant run swaps the source for a directory of the same
-      // name, so Bun.write fails with EISDIR when the original is restored. No chmod, so it
-      // behaves the same for root and for ordinary users.
       const script = join(tempDir, "break-restore.sh");
       const body = [
         "#!/bin/sh",
@@ -198,10 +193,10 @@ describe("mutate4ts CLI", () => {
     const result = run(["--scan", "test/fixtures/generics.ts"]);
     expect(result.exitCode).toBe(0);
     const siteLines = result.stdout.split("\n").filter((l) => l.includes("generics.ts:"));
-    const hasCompare = siteLines.some((l) => l.includes("generics.ts:11:"));
+    const hasCompare = siteLines.some((l) => l.includes("generics.ts:10:"));
     expect(hasCompare).toBe(true);
     const hasGenericAngle = siteLines.some(
-      (l) => l.includes("generics.ts:2:") || l.includes("generics.ts:6:"),
+      (l) => l.includes("generics.ts:1:") || l.includes("generics.ts:5:"),
     );
     expect(hasGenericAngle).toBe(false);
   });

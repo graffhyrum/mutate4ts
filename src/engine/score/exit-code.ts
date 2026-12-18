@@ -11,9 +11,6 @@ function exitCodeFor(results: readonly MutationResult[]): ExitCode {
 
 type FatalOutcome = { readonly exitCode: ExitCode | 130; readonly message: string | null };
 
-// Exit code and stderr line for a failure that ends the run before a report is printed.
-// A failed restore is checked before the interrupt: SIGINT can interrupt a run whose restore
-// then fails, and that file must still be named.
 function fatalOutcome(cause: Cause.Cause<unknown>): FatalOutcome {
   const restoreError = findRestoreError(cause);
   if (restoreError) return { exitCode: 4, message: `Error: ${describeFailure(restoreError)}` };
@@ -31,7 +28,6 @@ function higher(a: ExitCode, b: ExitCode): ExitCode {
   return b > a ? b : a;
 }
 
-// Rationale for each code: docs/adr/0001-mutation-exit-codes.md
 const OUTCOME_EXIT_CODE: Record<MutationOutcome["status"], ExitCode> = {
   killed: 0,
   survived: 1,

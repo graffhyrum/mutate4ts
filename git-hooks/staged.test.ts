@@ -1,5 +1,5 @@
 import { expect, test, describe } from "bun:test";
-import { partialMessage, partialPaths, readSelection } from "../../scripts/gate/staged.ts";
+import { partialMessage, partialPaths, readSelection } from "./staged.ts";
 
 const document = {
   schema: "ts-quality/file-selector/v1",

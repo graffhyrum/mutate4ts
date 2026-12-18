@@ -34,7 +34,7 @@ export function spawnEnv(source: NodeJS.ProcessEnv): Record<string, string> {
 }
 
 function withBin(env: Record<string, string>): Record<string, string> {
-  const binDir = fileURLToPath(new URL("../../node_modules/.bin", import.meta.url));
+  const binDir = fileURLToPath(new URL("../node_modules/.bin", import.meta.url));
   const next = { ...env };
   const key = env.PATH === undefined && env.Path !== undefined ? "Path" : "PATH";
   const current = next[key] ?? "";

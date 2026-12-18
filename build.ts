@@ -6,7 +6,6 @@ const result = await Bun.build({
   target: "bun",
   minify: true,
   sourcemap: "external",
-  // Bare imports stay in node_modules: dependencies and peerDependencies.
   packages: "external",
 });
 

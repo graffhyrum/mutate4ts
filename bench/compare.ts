@@ -22,7 +22,7 @@ type Report = {
   readonly mismatches: readonly string[];
 };
 
-const HELP = `Usage: bun scripts/bench/compare.ts [options]
+const HELP = `Usage: bun bench/compare.ts [options]
 
   --old <dir>        Old engine checkout (default: /tmp/opencode/mutate4ts-old)
   --new <dir>        New engine checkout (default: current repository)

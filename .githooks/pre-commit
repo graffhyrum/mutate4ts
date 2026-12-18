@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-const result = Bun.spawnSync(["bun", "scripts/pre-commit.ts"], {
+const result = Bun.spawnSync(["bun", "git-hooks/pre-commit.ts"], {
   stdin: "inherit",
   stdout: "inherit",
   stderr: "inherit",

@@ -37,7 +37,6 @@ describe("runTestCommand", () => {
     const result = runTestCommand(["sh", "-c", `sleep 30 & echo $! > ${marker}; wait`], 120);
     expect(result.timedOut).toBe(true);
     const pid = Number(readFileSync(marker, "utf8"));
-    // SIGKILL is delivered asynchronously; poll briefly, then reap if it is still up.
     const died = waitUntilDead(pid, 100);
     if (isAlive(pid)) process.kill(pid, "SIGKILL");
     expect(died).toBe(true);
@@ -154,9 +153,7 @@ describe("runTest", () => {
             child = parsed;
             break;
           }
-        } catch {
-          // The shell has not written the PID yet.
-        }
+        } catch {}
         await Bun.sleep(10);
       }
       killActiveProcesses();

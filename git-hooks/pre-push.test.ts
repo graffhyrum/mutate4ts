@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { appendMetric } from "../../scripts/gate/metrics.ts";
-import { bunSpawn, main, runPushHook, type Spawn } from "../../scripts/gate/pre-push.ts";
-import { exclusive } from "./lock.ts";
+import { appendMetric } from "./metrics.ts";
+import { bunSpawn, main, runPushHook, type Spawn } from "./pre-push.ts";
+import { exclusive } from "./lock.test-utils.ts";
 
 test("a push hook runs vet and records the result", async () => {
   const seen: string[][] = [];

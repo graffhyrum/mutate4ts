@@ -1,6 +1,6 @@
-import { appendMetric, type PreCommitMetric } from "./gate/metrics.ts";
-import { bunSpawn, writeSelectionFiles } from "./gate/spawn.ts";
-import { partialMessage, partialPaths, readSelection } from "./gate/staged.ts";
+import { appendMetric, type PreCommitMetric } from "./metrics.ts";
+import { bunSpawn, writeSelectionFiles } from "./spawn.ts";
+import { partialMessage, partialPaths, readSelection } from "./staged.ts";
 
 const METRICS = ".vet-metrics.jsonl";
 const FORMAT_EXT = [

@@ -29,7 +29,7 @@ export async function buildUpdatedBaseline(
       await fs.access(key);
       pruned[key] = count;
     } catch {
-      // drop keys for deleted files on full-scan update
+      continue;
     }
   }
   return { version: BASELINE_VERSION, files: pruned };
