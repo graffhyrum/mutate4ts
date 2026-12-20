@@ -83,8 +83,10 @@ export function mutationSite(init: {
   return new MutationSite(init);
 }
 
+type IsTarget<T extends ts.Node> = (node: ts.Node) => node is T;
+
 type MutatorDef<T extends ts.Node> = {
-  readonly isTarget: (node: ts.Node) => node is T;
+  readonly isTarget: IsTarget<T>;
   readonly mutate: (
     node: T,
     sourceFile: ts.SourceFile,
@@ -93,11 +95,15 @@ type MutatorDef<T extends ts.Node> = {
 };
 
 function adaptMutator<T extends ts.Node>(
-  isTarget: (node: ts.Node) => node is T,
+  isTarget: IsTarget<T>,
   mutate: (node: T, sf: ts.SourceFile, fp: string) => readonly MutationSite[],
 ) {
+  function isAdaptedTarget(node: ts.Node): node is ts.Node {
+    return isTarget(node);
+  }
+
   return {
-    isTarget: (node: ts.Node): node is ts.Node => isTarget(node),
+    isTarget: isAdaptedTarget,
     mutate: (node: ts.Node, sf: ts.SourceFile, fp: string) =>
       isTarget(node) ? mutate(node, sf, fp) : [],
   };

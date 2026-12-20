@@ -1,13 +1,16 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "extends": ["./node_modules/@interfere/landmines/configs/all.json"],
-  "categories": {},
+  "extends": [
+    "./node_modules/@interfere/landmines/configs/all.json",
+    "./node_modules/@graffhyrum/rule-validator/lint/.oxlintrc.json",
+  ],
+  "plugins": ["typescript", "unicorn", "oxc"],
   "rules": {
     // The vet gates, split build steps and git-hook entrypoints keep their
     // established task names and TypeScript entrypoints. Renaming them to
     // standard tasks would erase the documented gate layout (README, AGENTS.md,
     // .githooks/) and break bun run vet, so the bespoke-script count is pinned.
-    "landmines/package-scripts": ["warn", { "allow": { "package.json": 16 } }],
+    "landmines/package-scripts": ["warn", { "allow": { "package.json": 15 } }],
     "no-restricted-properties": [
       "error",
       {
@@ -16,6 +19,10 @@
         "message": "Use arktype at system boundaries: type(\"string.json.parse\").to(schema).",
       },
     ],
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
   },
   "overrides": [
     {

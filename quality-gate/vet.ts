@@ -79,15 +79,6 @@ const steps: readonly VetStep[] = [
     fix: "Reorder declarations so callees appear below callers.",
   },
   {
-    id: "rule-validator",
-    label: "rule-validator",
-    argv: ["bun", "run", "rule-validator"],
-    phase: "concurrent",
-    after: [],
-    rule: "Personal source rules pass.",
-    fix: "Correct the rule violation named in the output.",
-  },
-  {
     id: "crap4ts",
     label: "crap4ts",
     argv: ["bun", "run", "crap4ts"],
@@ -109,6 +100,18 @@ const steps: readonly VetStep[] = [
 
 export function stepRows() {
   return steps.map((step) => [step.label, ...step.argv]);
+}
+
+if (import.meta.main) {
+  const recursive = recursionBlock(process.argv, process.env);
+
+  if (recursive !== null) {
+    writeStderr(`${recursive}\n`);
+
+    process.exit(2);
+  }
+
+  process.exit(await main(process.argv));
 }
 
 export async function main(
@@ -236,16 +239,4 @@ export async function runStep(id: string, argv: readonly string[], signal: Abort
     signal,
     env: { [VET_ACTIVE_ENV]: id },
   });
-}
-
-if (import.meta.main) {
-  const recursive = recursionBlock(process.argv, process.env);
-
-  if (recursive !== null) {
-    writeStderr(`${recursive}\n`);
-
-    process.exit(2);
-  }
-
-  process.exit(await main(process.argv));
 }

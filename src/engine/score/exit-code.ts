@@ -20,7 +20,7 @@ function fatalOutcome(cause: Cause.Cause<unknown>) {
       message: `Error: ${describeFailure(restoreError)}`,
     } satisfies FatalOutcome;
 
-  if (Cause.isInterrupted(cause)) return { exitCode: 130, message: null } satisfies FatalOutcome;
+  if (Cause.hasInterrupts(cause)) return { exitCode: 130, message: null } satisfies FatalOutcome;
 
   return {
     exitCode: 2,
@@ -29,9 +29,25 @@ function fatalOutcome(cause: Cause.Cause<unknown>) {
 }
 
 function findRestoreError(cause: Cause.Cause<unknown>) {
-  return [...Cause.defects(cause), ...Cause.failures(cause)].find(
-    (e): e is RestoreError => e instanceof RestoreError,
-  );
+  for (const reason of cause.reasons) {
+    const error = reasonError(reason);
+
+    if (isRestoreError(error)) return error;
+  }
+
+  return undefined;
+}
+
+function reasonError(reason: Cause.Reason<unknown>) {
+  if (Cause.isFailReason(reason)) return reason.error;
+
+  if (Cause.isDieReason(reason)) return reason.defect;
+
+  return undefined;
+}
+
+function isRestoreError(e: unknown): e is RestoreError {
+  return e instanceof RestoreError;
 }
 
 function higher(a: ExitCode, b: ExitCode) {

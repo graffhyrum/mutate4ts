@@ -4,7 +4,7 @@ import { FileError, RestoreError } from "../io/file-ops.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Cause, Effect, FiberId } from "effect";
+import { Cause, Effect } from "effect";
 import { executeMutations } from "../run/execute.ts";
 import { mutationResult, type MutationOutcome } from "./result.ts";
 import { mutationSpan } from "../ast/span.ts";
@@ -47,15 +47,6 @@ async function runRealMutation(testCommand: readonly string[], timeoutMs: number
   }
 }
 
-function resultWith(outcome: MutationOutcome) {
-  return mutationResult({
-    site: baseSite,
-    outcome,
-    durationMs: 0,
-    testOutput: "",
-  });
-}
-
 const baseSite = mutationSite({
   filePath: "a.ts",
   span: mutationSpan(0, 1),
@@ -71,6 +62,15 @@ const killed = resultWith({ status: "killed", exitCode: 1 });
 const survived = resultWith({ status: "survived" });
 const timeout = resultWith({ status: "timeout", timeoutMs: 10 });
 const errored = resultWith({ status: "error", message: "boom" });
+
+function resultWith(outcome: MutationOutcome) {
+  return mutationResult({
+    site: baseSite,
+    outcome,
+    durationMs: 0,
+    testOutput: "",
+  });
+}
 
 describe("exitCodeFor through executeMutations", () => {
   test("a test command that outlives timeoutMs is a timeout and exits 0", async () => {
@@ -90,7 +90,7 @@ describe("exitCodeFor through executeMutations", () => {
 
 describe("fatalOutcome", () => {
   const restoreError = new RestoreError({ path: "a.ts", cause: new Error("denied") });
-  const interrupt = Cause.interrupt(FiberId.none);
+  const interrupt = Cause.interrupt();
 
   test("an interrupt alone exits 130 with no message", () => {
     expect(fatalOutcome(interrupt)).toEqual({ exitCode: 130, message: null });
@@ -107,21 +107,21 @@ describe("fatalOutcome", () => {
     "Error: a.ts may still contain a mutation. Restore it (for example from version control). Cause: denied";
 
   test("a failed restore after an interrupt wins", () => {
-    expect(fatalOutcome(Cause.sequential(interrupt, Cause.die(restoreError)))).toEqual({
+    expect(fatalOutcome(Cause.combine(interrupt, Cause.die(restoreError)))).toEqual({
       exitCode: 4,
       message: restoreMessage,
     });
   });
 
   test("a failed restore before an interrupt wins", () => {
-    expect(fatalOutcome(Cause.sequential(Cause.die(restoreError), interrupt))).toEqual({
+    expect(fatalOutcome(Cause.combine(Cause.die(restoreError), interrupt))).toEqual({
       exitCode: 4,
       message: restoreMessage,
     });
   });
 
   test("a failed restore alongside an interrupt wins", () => {
-    expect(fatalOutcome(Cause.parallel(interrupt, Cause.die(restoreError)))).toEqual({
+    expect(fatalOutcome(Cause.combine(interrupt, Cause.die(restoreError)))).toEqual({
       exitCode: 4,
       message: restoreMessage,
     });

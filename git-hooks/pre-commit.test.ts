@@ -40,7 +40,7 @@ test("commandRows checks format files and source gates", () => {
 
   const full = commandRows(["README.md", "src/a.ts"], "files.txt", "renames.txt");
 
-  expect(full.map((row) => row[0])).toEqual(["fmt", "lint", "stepdown-rule", "rule-validator"]);
+  expect(full.map((row) => row[0])).toEqual(["fmt", "lint", "stepdown-rule"]);
 
   expect(full[2]).toEqual([
     "stepdown-rule",
@@ -142,7 +142,7 @@ test("an empty selection exits 0 without gates", async () => {
   expect(seen).toEqual(["git", "file-selector"]);
 });
 
-test("staged sources run fmt, lint, stepdown, and rule-validator", async () => {
+test("staged sources run fmt, lint, and stepdown", async () => {
   const argvSeen: string[][] = [];
 
   const metric = await run(
@@ -173,9 +173,8 @@ test("staged sources run fmt, lint, stepdown, and rule-validator", async () => {
     "git",
     "file-selector",
     "bun",
-    "oxlint",
+    "bun",
     "stepdown-rule",
-    "rule-validator",
   ]);
 });
 

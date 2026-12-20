@@ -17,6 +17,11 @@ const site = mutationSite({
   category: { kind: "literal", from: "true", to: "false" },
 });
 
+const killed = result("killed");
+const survived = result("survived");
+const timeout = result("timeout");
+const errored = result("error");
+
 function result(status: MutationOutcome["status"]) {
   const outcome: MutationOutcome =
     status === "survived"
@@ -29,11 +34,6 @@ function result(status: MutationOutcome["status"]) {
 
   return mutationResult({ site, outcome, durationMs: 1, testOutput: "" });
 }
-
-const killed = result("killed");
-const survived = result("survived");
-const timeout = result("timeout");
-const errored = result("error");
 
 describe("countSurvivors", () => {
   test("one survived result among killed results", () => {

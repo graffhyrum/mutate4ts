@@ -1,5 +1,5 @@
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertBaselineAbsent, assertBaselinePresent } from "./document.ts";
@@ -26,7 +26,7 @@ describe("baseline assert helpers", () => {
 
     const present = join(dir, "present-baseline.json");
 
-    writeFileSync(present, "{}");
+    await Bun.write(present, "{}");
 
     await Promise.resolve(expect(assertBaselineAbsent(present)).rejects.toThrow("already exists"));
 

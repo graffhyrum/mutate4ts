@@ -1,30 +1,22 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const projectRoot = join(import.meta.dir, "..");
 const cli = join(projectRoot, "src/index.ts");
 
-function project(dir: string) {
+async function project(dir: string) {
   mkdirSync(join(dir, "src"), { recursive: true });
 
-  writeFileSync(join(dir, "bunfig.toml"), "[test]\ncoverageThreshold = 0\n");
+  await Bun.write(join(dir, "bunfig.toml"), "[test]\ncoverageThreshold = 0\n");
 
-  writeFileSync(
+  await Bun.write(
     join(dir, "src", "target.ts"),
     "export function pick(flag: boolean): number {\n  if (flag) return 1;\n  return 0;\n}\n",
   );
 
-  writeFileSync(
+  await Bun.write(
     join(dir, "src", "target.test.ts"),
     [
       'import { test, expect } from "bun:test";',
@@ -36,7 +28,7 @@ function project(dir: string) {
   );
 }
 
-function snapshot(dir: string) {
+async function snapshot(dir: string) {
   const out = new Map<string, string>();
 
   for (const entry of readdirSync(dir, { recursive: true })) {
@@ -45,7 +37,7 @@ function snapshot(dir: string) {
 
     if (!statSync(abs).isFile()) continue;
 
-    out.set(rel, new Bun.CryptoHasher("sha256").update(readFileSync(abs)).digest("hex"));
+    out.set(rel, new Bun.CryptoHasher("sha256").update(await Bun.file(abs).bytes()).digest("hex"));
   }
 
   return out;
@@ -62,12 +54,13 @@ describe("working-tree isolation", () => {
   beforeAll(async () => {
     temp = mkdtempSync(join(tmpdir(), "mutate4ts-isolation-"));
 
-    project(temp);
+    await project(temp);
 
-    before = snapshot(temp);
+    before = await snapshot(temp);
 
     const source = join(temp, "src", "target.ts");
-    const original = readFileSync(source, "utf8");
+
+    const original = await Bun.file(source).text();
 
     const proc = Bun.spawn(
       [
@@ -84,8 +77,8 @@ describe("working-tree isolation", () => {
       { cwd: temp, stdout: "pipe", stderr: "pipe" },
     );
 
-    const watcher = setInterval(() => {
-      if (readFileSync(source, "utf8") !== original) changedDuringRun = true;
+    const watcher = setInterval(async () => {
+      if ((await Bun.file(source).text()) !== original) changedDuringRun = true;
     }, 10);
 
     [stdout, stderr] = await Promise.all([
@@ -97,7 +90,7 @@ describe("working-tree isolation", () => {
 
     clearInterval(watcher);
 
-    after = snapshot(temp);
+    after = await snapshot(temp);
   });
 
   afterAll(() => rmSync(temp, { recursive: true, force: true }));

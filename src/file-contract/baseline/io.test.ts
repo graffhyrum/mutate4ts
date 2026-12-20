@@ -1,5 +1,5 @@
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readBaselineFile, writeBaselineIfChanged } from "./document.ts";
@@ -12,10 +12,10 @@ import { baselineFiles } from "../report/types.ts";
 describe("file-contract baseline IO", () => {
   let dir: string;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "m4t-base-io-"));
 
-    writeFileSync(join(dir, "new.ts"), "export const x = 1;\n");
+    await Bun.write(join(dir, "new.ts"), "export const x = 1;\n");
   });
 
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -23,7 +23,7 @@ describe("file-contract baseline IO", () => {
   test("drops zero counts when reading baseline", async () => {
     const path = join(dir, "zero.json");
 
-    writeFileSync(path, JSON.stringify({ version: 1, files: { "a.ts": 0, "b.ts": 2 } }));
+    await Bun.write(path, JSON.stringify({ version: 1, files: { "a.ts": 0, "b.ts": 2 } }));
 
     const doc = await readBaselineFile(path);
 
@@ -33,7 +33,7 @@ describe("file-contract baseline IO", () => {
   test("rejects baseline file with UTF-8 BOM", async () => {
     const path = join(dir, "bom-baseline.json");
 
-    writeFileSync(path, '\uFEFF{"version":1,"files":{}}', "utf8");
+    await Bun.write(path, '\uFEFF{"version":1,"files":{}}');
 
     await Promise.resolve(expect(readBaselineFile(path)).rejects.toThrow("BOM"));
   });
@@ -88,7 +88,7 @@ describe("file-contract baseline IO", () => {
   test("rejects invalid baseline bytes", async () => {
     const path = join(dir, "bad.json");
 
-    writeFileSync(path, "{not json");
+    await Bun.write(path, "{not json");
 
     await Promise.resolve(expect(readBaselineFile(path)).rejects.toThrow(UsageError));
   });
@@ -98,9 +98,9 @@ describe("file-contract baseline IO", () => {
 
     process.chdir(dir);
 
-    writeFileSync(join(dir, "new-a.ts"), "export const a = 1;\n");
+    await Bun.write(join(dir, "new-a.ts"), "export const a = 1;\n");
 
-    writeFileSync(join(dir, "new-b.ts"), "export const b = 1;\n");
+    await Bun.write(join(dir, "new-b.ts"), "export const b = 1;\n");
 
     try {
       const next = await applyRenamesInMemory({ version: 1, files: { "a.ts": 1, "b.ts": 2 } }, [
@@ -157,7 +157,7 @@ describe("file-contract baseline IO", () => {
   test("readPathLines skips empty lines", async () => {
     const path = join(dir, "paths.txt");
 
-    writeFileSync(path, "a.ts\n\nb.ts\r\n");
+    await Bun.write(path, "a.ts\n\nb.ts\r\n");
 
     const lines = await readPathLines(path, "paths");
 
@@ -167,7 +167,7 @@ describe("file-contract baseline IO", () => {
   test("readRenamePairs parses tab lines", async () => {
     const path = join(dir, "renames.txt");
 
-    writeFileSync(path, "old.ts\tnew.ts\n");
+    await Bun.write(path, "old.ts\tnew.ts\n");
 
     const pairs = await readRenamePairs(path, "renames");
 
@@ -212,7 +212,7 @@ describe("file-contract baseline IO", () => {
     process.chdir(dir);
 
     try {
-      writeFileSync(join(dir, "gone.ts"), "export const g = 1;\n");
+      await Bun.write(join(dir, "gone.ts"), "export const g = 1;\n");
 
       const baseline = {
         version: 1 as const,
@@ -234,13 +234,13 @@ describe("file-contract baseline IO", () => {
   test("baseline validation errors", async () => {
     const nullPath = join(dir, "null.json");
 
-    writeFileSync(nullPath, "null");
+    await Bun.write(nullPath, "null");
 
     await Promise.resolve(expect(readBaselineFile(nullPath)).rejects.toThrow("invalid shape"));
 
     const versionPath = join(dir, "shape.json");
 
-    writeFileSync(versionPath, JSON.stringify({ version: 2, files: {} }));
+    await Bun.write(versionPath, JSON.stringify({ version: 2, files: {} }));
 
     await Promise.resolve(
       expect(readBaselineFile(versionPath)).rejects.toThrow("unsupported version"),
@@ -248,13 +248,13 @@ describe("file-contract baseline IO", () => {
 
     const filesPath = join(dir, "files.json");
 
-    writeFileSync(filesPath, JSON.stringify({ version: 1, files: [] }));
+    await Bun.write(filesPath, JSON.stringify({ version: 1, files: [] }));
 
     await Promise.resolve(expect(readBaselineFile(filesPath)).rejects.toThrow("invalid files map"));
 
     const missingFiles = join(dir, "missing-files.json");
 
-    writeFileSync(missingFiles, JSON.stringify({ version: 1 }));
+    await Bun.write(missingFiles, JSON.stringify({ version: 1 }));
 
     await Promise.resolve(
       expect(readBaselineFile(missingFiles)).rejects.toThrow("invalid files map"),
@@ -262,13 +262,13 @@ describe("file-contract baseline IO", () => {
 
     const keyPath = join(dir, "key.json");
 
-    writeFileSync(keyPath, JSON.stringify({ version: 1, files: { "": 1 } }));
+    await Bun.write(keyPath, JSON.stringify({ version: 1, files: { "": 1 } }));
 
     await Promise.resolve(expect(readBaselineFile(keyPath)).rejects.toThrow("invalid key"));
 
     const countPath = join(dir, "count.json");
 
-    writeFileSync(countPath, JSON.stringify({ version: 1, files: { "a.ts": -1 } }));
+    await Bun.write(countPath, JSON.stringify({ version: 1, files: { "a.ts": -1 } }));
 
     await Promise.resolve(expect(readBaselineFile(countPath)).rejects.toThrow("invalid count"));
   });
@@ -294,7 +294,7 @@ describe("file-contract baseline IO", () => {
         ).resolves.toBeDefined(),
       );
 
-      writeFileSync(join(dir, "dup.ts"), "export const d = 1;\n");
+      await Bun.write(join(dir, "dup.ts"), "export const d = 1;\n");
 
       await Promise.resolve(
         expect(

@@ -1,5 +1,5 @@
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveFileSelection } from "./targeting.ts";
@@ -10,16 +10,16 @@ const baseOpts = parsedCli;
 describe("resolveFileSelection", () => {
   let dir: string;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "m4t-target-"));
 
-    writeFileSync(join(dir, "package.json"), "{}\n");
+    await Bun.write(join(dir, "package.json"), "{}\n");
 
     mkdirSync(join(dir, "src"), { recursive: true });
 
-    writeFileSync(join(dir, "src/a.ts"), "export const x = 1;\n");
+    await Bun.write(join(dir, "src/a.ts"), "export const x = 1;\n");
 
-    writeFileSync(join(dir, "src/a.test.ts"), 'import "./a.ts";\n');
+    await Bun.write(join(dir, "src/a.test.ts"), 'import "./a.ts";\n');
   });
 
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -77,7 +77,7 @@ describe("resolveFileSelection", () => {
 
     process.chdir(dir);
 
-    writeFileSync(join(dir, "file-list.txt"), "src/a.ts\n");
+    await Bun.write(join(dir, "file-list.txt"), "src/a.ts\n");
 
     try {
       const sel = await resolveFileSelection(baseOpts({ filesFrom: "file-list.txt" }));
@@ -90,7 +90,7 @@ describe("resolveFileSelection", () => {
   });
 
   test("--files-from file with only blank lines triggers full scan", async () => {
-    writeFileSync(join(dir, "blanks.txt"), "\n\n\r\n");
+    await Bun.write(join(dir, "blanks.txt"), "\n\n\r\n");
 
     const cwd = process.cwd();
 
@@ -106,9 +106,9 @@ describe("resolveFileSelection", () => {
   });
 
   test("--files-from file and empty file triggers full scan", async () => {
-    writeFileSync(join(dir, "list.txt"), "src/a.ts\n");
+    await Bun.write(join(dir, "list.txt"), "src/a.ts\n");
 
-    writeFileSync(join(dir, "empty.txt"), "");
+    await Bun.write(join(dir, "empty.txt"), "");
 
     const cwd = process.cwd();
 

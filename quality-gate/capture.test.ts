@@ -1,5 +1,5 @@
 import { expect, test, describe } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, rmSync, watch } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main, runStep } from "./vet.ts";
@@ -130,7 +130,7 @@ describe("runCommandStep", () => {
 
       await ready;
 
-      expect(existsSync(marker)).toBe(true);
+      expect(await Bun.file(marker).exists()).toBe(true);
 
       controller.abort();
 
@@ -170,7 +170,7 @@ describe("runCommandStep", () => {
 
         expect((await running).kind).toBe("cancelled");
 
-        expect(existsSync(survivor)).toBe(false);
+        expect(await Bun.file(survivor).exists()).toBe(false);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

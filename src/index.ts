@@ -5,6 +5,8 @@ import { runParsed } from "./cli/run/run.ts";
 
 const exitProcess = process.exit.bind(process);
 
+if (import.meta.main) void main();
+
 export async function main(
   argv: readonly string[] = Bun.argv,
   exit: (code: number) => never = exitProcess,
@@ -21,5 +23,3 @@ export async function main(
 
   return exit(await runParsed(opts));
 }
-
-if (import.meta.main) void main();

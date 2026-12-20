@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { utimes } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,17 +20,17 @@ import { parseLcov } from "./coverage-index/lcov.ts";
 import { createSandbox } from "./sandbox.ts";
 import { buildPlan, hashTests, linesTouched, restoreFile, writeMutant } from "./work.ts";
 
-function tinyTestProject() {
+async function tinyTestProject() {
   const root = tempProject();
 
   mkdirSync(join(root, "src"), { recursive: true });
 
-  writeFileSync(
+  await Bun.write(
     join(root, "bunfig.toml"),
     ["[test]", "coverage = true", "coverageThreshold = 0.95", 'coverageDir = "cov"', ""].join("\n"),
   );
 
-  writeFileSync(
+  await Bun.write(
     join(root, "src", "target.ts"),
     [
       "export function pick(flag: boolean): number {",
@@ -45,7 +45,7 @@ function tinyTestProject() {
     ["a.test.ts", "pick(true)).toBe(1"],
     ["b.test.ts", "pick(false)).toBe(0"],
   ] as const) {
-    writeFileSync(
+    await Bun.write(
       join(root, name),
       [
         'import { test, expect } from "bun:test";',
@@ -190,7 +190,7 @@ describe("loadResultCache", () => {
 
       mkdirSync(join(dir, "results"), { recursive: true });
 
-      writeFileSync(join(dir, "results", "corrupt.json"), "{not json");
+      await Bun.write(join(dir, "results", "corrupt.json"), "{not json");
 
       const cache = await loadResultCache(root, "use");
 
@@ -223,12 +223,12 @@ describe("loadResultCache", () => {
       const oldPath = join(dir, "old.json");
       const newPath = join(dir, "new.json");
 
-      writeFileSync(
+      await Bun.write(
         oldPath,
         JSON.stringify({ version: 1, entries: { k: { status: "survived" } } }),
       );
 
-      writeFileSync(
+      await Bun.write(
         newPath,
         JSON.stringify({ version: 1, entries: { k: { status: "killed", exitCode: 1 } } }),
       );
@@ -277,12 +277,12 @@ describe("loadResultCache", () => {
 
       mkdirSync(dir, { recursive: true });
 
-      writeFileSync(
+      await Bun.write(
         join(dir, "111.json"),
         JSON.stringify({ version: 1, entries: { a: { status: "survived" } } }),
       );
 
-      writeFileSync(
+      await Bun.write(
         join(dir, "222.json"),
         JSON.stringify({ version: 1, entries: { b: { status: "killed", exitCode: 1 } } }),
       );
@@ -314,7 +314,7 @@ describe("ResultCache", () => {
     const root = tempProject();
 
     try {
-      writeFileSync(join(root, "blocker"), "not a directory");
+      await Bun.write(join(root, "blocker"), "not a directory");
 
       const blocked = join(root, "blocker", "results.json");
       const bad = new ResultCache(blocked, new Map());
@@ -455,9 +455,9 @@ describe("collectCoverage", () => {
 
       mkdirSync(join(root, "coverage"), { recursive: true });
 
-      writeFileSync(join(root, "src", "target.ts"), original);
+      await Bun.write(join(root, "src", "target.ts"), original);
 
-      writeFileSync(
+      await Bun.write(
         join(root, "src", "coverage", "nested.test.ts"),
         [
           'import { test, expect } from "bun:test";',
@@ -467,7 +467,10 @@ describe("collectCoverage", () => {
         ].join("\n"),
       );
 
-      writeFileSync(join(root, "coverage", "ignored.test.ts"), "throw new Error('not a test');\n");
+      await Bun.write(
+        join(root, "coverage", "ignored.test.ts"),
+        "throw new Error('not a test');\n",
+      );
 
       const index = await collectCoverage({
         projectRoot: root,
@@ -482,7 +485,7 @@ describe("collectCoverage", () => {
   });
 
   test("per-file hits select covering tests for each line", async () => {
-    const root = tinyTestProject();
+    const root = await tinyTestProject();
 
     try {
       const index = await collectCoverage({
@@ -503,7 +506,7 @@ describe("collectCoverage", () => {
   });
 
   test("a missing test executable is reported as a spawn error", async () => {
-    const root = tinyTestProject();
+    const root = await tinyTestProject();
 
     try {
       await Promise.resolve(
@@ -521,7 +524,7 @@ describe("collectCoverage", () => {
   });
 
   test("no positionals discover every test file", async () => {
-    const root = tinyTestProject();
+    const root = await tinyTestProject();
 
     try {
       const index = await collectCoverage({
@@ -541,10 +544,10 @@ describe("collectCoverage", () => {
   });
 
   test("a failing test file fails the coverage pass", async () => {
-    const root = tinyTestProject();
+    const root = await tinyTestProject();
 
     try {
-      writeFileSync(
+      await Bun.write(
         join(root, "bad.test.ts"),
         [
           'import { test, expect } from "bun:test";',
@@ -784,7 +787,7 @@ describe("buildPlan", () => {
     const root = tempProject();
 
     try {
-      writeFileSync(join(root, "a.test.ts"), "test('x', () => {});\n");
+      await Bun.write(join(root, "a.test.ts"), "test('x', () => {});\n");
 
       const coverage = new CoverageIndex(
         root,
@@ -822,13 +825,13 @@ describe("hashTests", () => {
     const root = tempProject();
 
     try {
-      writeFileSync(join(root, "a.test.ts"), "one\n");
+      await Bun.write(join(root, "a.test.ts"), "one\n");
 
       const memo = new Map<string, string>();
 
       const first = await hashTests(root, ["a.test.ts"], memo);
 
-      writeFileSync(join(root, "a.test.ts"), "two\n");
+      await Bun.write(join(root, "a.test.ts"), "two\n");
 
       const second = await hashTests(root, ["a.test.ts"], memo);
 
@@ -867,7 +870,7 @@ describe("writeMutant", () => {
 
       const src = join(root, "src.ts");
 
-      writeFileSync(src, "x");
+      await Bun.write(src, "x");
 
       await Promise.resolve(
         expect(writeMutant(src, dir, "x")).rejects.toMatchObject({ _tag: "FileError" }),
@@ -937,7 +940,8 @@ describe("prepareMutationRun", () => {
   });
 
   test("a bun test command collects coverage in the project root", async () => {
-    const root = tinyTestProject();
+    const root = await tinyTestProject();
+
     const cwd = process.cwd();
 
     process.chdir(root);
@@ -960,7 +964,8 @@ describe("prepareMutationRun", () => {
   });
 
   test("a coverage failure is lifted into BaselineFailedError", async () => {
-    const root = tinyTestProject();
+    const root = await tinyTestProject();
+
     const cwd = process.cwd();
 
     process.chdir(root);

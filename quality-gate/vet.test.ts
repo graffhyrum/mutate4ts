@@ -20,7 +20,6 @@ const labels = [
   "lint",
   "test:coverage",
   "stepdown",
-  "rule-validator",
   "crap4ts",
   "deslop",
 ];
@@ -69,14 +68,14 @@ function memoryStream(details: Partial<WritableTarget> = {}) {
   };
 }
 
-test("vet lists the nine gates with fmt first and deslop last", () => {
+test("vet lists the eight gates with fmt first and deslop last", () => {
   const rows = stepRows();
 
   expect(rows.map((row) => row[0])).toEqual(labels);
   expect(rows[0]?.slice(1)).toEqual(["bun", "run", "fmt"]);
   expect(rows[1]?.slice(1)).toEqual(["bun", "audit"]);
   expect(rows[4]?.slice(1)).toEqual(["bun", "run", "test:coverage"]);
-  expect(rows[8]?.slice(1)).toEqual(["bun", "run", "deslop"]);
+  expect(rows[7]?.slice(1)).toEqual(["bun", "run", "deslop"]);
 });
 
 async function noGateRun(argv: string[]) {
@@ -172,8 +171,8 @@ test("quiet and the default both run every gate", async () => {
 
   expect(await runVet(false, run, push([]), push(err), { CI: "1" })).toBe(0);
 
-  expect(err[0]).toBe("vet: running 9 checks\n");
-  expect(err.at(-1)).toMatch(/^vet: 9\/9 checks passed \(\d+ms\)\n$/);
+  expect(err[0]).toBe("vet: running 8 checks\n");
+  expect(err.at(-1)).toMatch(/^vet: 8\/8 checks passed \(\d+ms\)\n$/);
   expect(new Set(seen)).toEqual(new Set(labels));
 });
 

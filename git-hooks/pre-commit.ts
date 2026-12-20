@@ -52,6 +52,8 @@ type Deps = {
   readonly now: () => number;
 };
 
+if (import.meta.main) process.exit(await main());
+
 export async function main() {
   return runPreCommit(defaultDeps());
 }
@@ -194,8 +196,6 @@ function commandsFor(files: readonly string[], lists: Lists | undefined) {
 
   commands.push(filesCommand("stepdown-rule", stepdownArgv(lists.filesPath, renames)));
 
-  commands.push(filesCommand("rule-validator", validatorArgv(lists.filesPath, renames)));
-
   return commands;
 }
 
@@ -217,7 +217,7 @@ function pushFmt(commands: Command[], formatted: readonly string[]) {
 }
 
 function lintCommand(linted: readonly string[]) {
-  return { label: "lint", argv: ["oxlint", "--type-aware", ...linted] };
+  return { label: "lint", argv: ["bun", "lint", "--no-script", ...linted] };
 }
 
 function filesCommand(label: string, argv: readonly string[]) {
@@ -226,10 +226,6 @@ function filesCommand(label: string, argv: readonly string[]) {
 
 function stepdownArgv(filesPath: string, renames: readonly string[]) {
   return ["stepdown-rule", "analyze", "--files-from", filesPath, ...renames];
-}
-
-function validatorArgv(filesPath: string, renames: readonly string[]) {
-  return ["rule-validator", "--files-from", filesPath, ...renames];
 }
 
 function textList(lines: readonly string[]) {
@@ -302,5 +298,3 @@ function writeErr(text: string) {
 function writeOut(text: string) {
   process.stdout.write(text);
 }
-
-if (import.meta.main) process.exit(await main());

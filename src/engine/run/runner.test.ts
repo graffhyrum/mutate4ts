@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, watch } from "node:fs";
+import { mkdtempSync, rmSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runTest, runTestCommand, runTestCommandAsync } from "./runner.ts";
@@ -28,16 +28,17 @@ describe("runTestCommand", () => {
     expect(result.timedOut).toBe(false);
   });
 
-  test("a timeout kills the command's child processes", () => {
+  test("a timeout kills the command's child processes", async () => {
     const marker = join(tmpdir(), `mutate4ts-child-${process.pid}.txt`);
     const result = runTestCommand(["sh", "-c", `sleep 30 & echo $! > ${marker}; wait`], 120);
 
     expect(result.timedOut).toBe(true);
 
-    const pid = Number(readFileSync(marker, "utf8"));
-    const died = waitUntilDead(pid, 100);
+    const pid = Number(await Bun.file(marker).text());
 
-    if (isAlive(pid)) process.kill(pid, "SIGKILL");
+    const died = await waitUntilDead(pid, 100);
+
+    if (await isAlive(pid)) process.kill(pid, "SIGKILL");
 
     expect(died).toBe(true);
   });
@@ -77,10 +78,11 @@ describe("runTestCommandAsync", () => {
 
     expect(result.timedOut).toBe(true);
 
-    const pid = Number(readFileSync(marker, "utf8"));
-    const died = waitUntilDead(pid, 100);
+    const pid = Number(await Bun.file(marker).text());
 
-    if (isAlive(pid)) process.kill(pid, "SIGKILL");
+    const died = await waitUntilDead(pid, 100);
+
+    if (await isAlive(pid)) process.kill(pid, "SIGKILL");
 
     expect(died).toBe(true);
   });
@@ -153,12 +155,12 @@ describe("runTest", () => {
 
     try {
       const childReady = new Promise<number>((resolve) => {
-        const watcher = watch(markerDir, (_event, filename) => {
+        const watcher = watch(markerDir, async (_event, filename) => {
           if (filename !== "pid.txt") return;
 
           watcher.close();
 
-          resolve(Number(readFileSync(marker, "utf8")));
+          resolve(Number(await Bun.file(marker).text()));
         });
       });
 
@@ -177,7 +179,8 @@ describe("runTest", () => {
       expect(child).toBeGreaterThan(0);
       expect(result.timedOut).toBe(false);
       expect(result.exitCode).not.toBe(0);
-      expect(waitUntilDead(child, 200)).toBe(true);
+
+      expect(await waitUntilDead(child, 200)).toBe(true);
     } finally {
       killActiveProcesses();
 
@@ -204,20 +207,18 @@ describe("process group cleanup", () => {
   });
 });
 
-function waitUntilDead(pid: number, budgetMs: number) {
+async function waitUntilDead(pid: number, budgetMs: number) {
   const start = performance.now();
 
-  while (performance.now() - start < budgetMs) {
-    if (!isAlive(pid)) return true;
-
+  while ((await isAlive(pid)) && performance.now() - start < budgetMs) {
     Bun.sleepSync(5);
   }
 
-  return !isAlive(pid);
+  return !(await isAlive(pid));
 }
 
-function isAlive(pid: number) {
-  const state = processState(pid);
+async function isAlive(pid: number) {
+  const state = await processState(pid);
 
   if (state === "Z" || state === "X") return false;
 
@@ -232,9 +233,10 @@ function isAlive(pid: number) {
   }
 }
 
-function processState(pid: number) {
+async function processState(pid: number) {
   try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const stat = await Bun.file(`/proc/${pid}/stat`).text();
+
     const close = stat.lastIndexOf(")");
 
     if (close === -1) return undefined;

@@ -122,9 +122,13 @@ export async function coverageKey(projectRoot: string, command: readonly string[
     }),
   );
 
-  const files = parts.filter((part): part is string => part !== null).sort();
+  const files = parts.filter(isNonNullPart).sort();
 
   return hashContent(`${VERSION}\0${command.join("\0")}\0${files.join("\n")}`);
+}
+
+function isNonNullPart(part: string | null): part is string {
+  return part !== null;
 }
 
 function isEnvFile(name: string) {

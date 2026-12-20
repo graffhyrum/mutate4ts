@@ -1,5 +1,5 @@
 import { test, expect, describe, beforeAll, afterAll, spyOn } from "bun:test";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -124,12 +124,12 @@ describe("cli-run helpers", () => {
   describe("finalizeRun with baseline file", () => {
     let dir: string;
 
-    beforeAll(() => {
+    beforeAll(async () => {
       dir = mkdtempSync(join(tmpdir(), "m4t-finalize-"));
 
       mkdirSync(join(dir, ".quality"), { recursive: true });
 
-      writeFileSync(
+      await Bun.write(
         join(dir, ".quality/mutate4ts-baseline.json"),
         `${JSON.stringify({ version: 1, files: { "a.ts": 2 } }, null, 2)}\n`,
       );
@@ -195,7 +195,8 @@ describe("cli-run helpers", () => {
         );
 
         expect(result).toBe(0);
-        expect(readFileSync(".quality/mutate4ts-baseline.json", "utf8")).toContain('"a.ts": 1');
+
+        expect(await Bun.file(".quality/mutate4ts-baseline.json").text()).toContain('"a.ts": 1');
 
         const report = JSON.parse(written()) as {
           ok: boolean;
@@ -261,7 +262,8 @@ describe("cli-run helpers", () => {
         );
 
         expect(result).toBe(0);
-        expect(readFileSync(".quality/mutate4ts-baseline.json", "utf8")).toContain('"a.ts": 1');
+
+        expect(await Bun.file(".quality/mutate4ts-baseline.json").text()).toContain('"a.ts": 1');
       } finally {
         process.chdir(cwd);
       }
@@ -429,7 +431,8 @@ describe("cli-run helpers", () => {
       expect(result).toBe(1);
       expect(written()).toContain('"exitCode":1');
       expect(written()).toContain('"ok":false');
-      expect(existsSync(baselinePath)).toBe(false);
+
+      expect(await Bun.file(baselinePath).exists()).toBe(false);
     } finally {
       write.mockRestore();
     }
@@ -456,7 +459,7 @@ describe("cli-run helpers", () => {
     const dir = mkdtempSync(join(tmpdir(), "m4t-one-site-"));
     const file = join(dir, "one.ts");
 
-    writeFileSync(file, "export function ready(x: number): number {\n  return x;\n}\n");
+    await Bun.write(file, "export function ready(x: number): number {\n  return x;\n}\n");
 
     const log = spyOn(console, "log");
     let capturedLog = "";

@@ -1,5 +1,5 @@
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -32,13 +32,13 @@ function parseReport(stdout: string) {
   };
 }
 
-function writeProject(dir: string, files: Record<string, string>) {
-  writeFileSync(join(dir, "package.json"), '{ "name": "contract-fixture" }\n');
+async function writeProject(dir: string, files: Record<string, string>) {
+  await Bun.write(join(dir, "package.json"), '{ "name": "contract-fixture" }\n');
 
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(join(dir, path, ".."), { recursive: true });
 
-    writeFileSync(join(dir, path), content);
+    await Bun.write(join(dir, path), content);
   }
 }
 
@@ -73,10 +73,10 @@ describe("file-list contract", () => {
       discovery: RunResult;
     };
 
-    beforeAll(() => {
+    beforeAll(async () => {
       dir = mkdtempSync(join(tmpdir(), "m4t-contract-full-"));
 
-      writeProject(dir, {
+      await writeProject(dir, {
         "src/dirty-a.ts": DIRTY_TWO,
         "src/dirty-b.ts": "export function c() { return 1 > 0; }\n",
         "src/clean.ts": CLEAN,
@@ -86,7 +86,7 @@ describe("file-list contract", () => {
 
       const plainDir = mkdtempSync(join(tmpdir(), "m4t-discovery-"));
 
-      writeProject(plainDir, {
+      await writeProject(plainDir, {
         "src/clean.ts": CLEAN,
         "src/dirty-a.ts": CLEAN,
         "src/dirty-b.ts": CLEAN,
@@ -192,7 +192,7 @@ describe("file-list contract", () => {
 
     let results: { single: RunResult; many: RunResult; missingOnly: RunResult };
 
-    beforeAll(() => {
+    beforeAll(async () => {
       dir = mkdtempSync(join(tmpdir(), "m4t-contract-2k-"));
 
       const files: Record<string, string> = { "README.md": "#\n" };
@@ -203,7 +203,7 @@ describe("file-list contract", () => {
         files[`src/f${i}.ts`] = CLEAN;
       }
 
-      writeProject(dir, files);
+      await writeProject(dir, files);
 
       const lines = [
         ...Array.from({ length: 1998 }, (_, i) => `src/f${i}.ts`),
@@ -254,14 +254,17 @@ describe("file-list contract", () => {
       baselineAfter: string;
     };
 
-    function writeBase(dir: string, doc: { version: number; files: Record<string, number> }) {
-      writeFileSync(baselinePath(dir), `${JSON.stringify(doc, null, 2)}\n`);
+    async function writeBase(dir: string, doc: { version: number; files: Record<string, number> }) {
+      await Bun.write(baselinePath(dir), `${JSON.stringify(doc, null, 2)}\n`);
     }
 
-    function shrinkCase(setup: (dir: string) => void, args: (dir: string) => readonly string[]) {
+    async function shrinkCase(
+      setup: (dir: string) => void | Promise<void>,
+      args: (dir: string) => readonly string[],
+    ) {
       const dir = mkdtempSync(join(tmpdir(), "m4t-contract-shrink-"));
 
-      writeProject(dir, {
+      await writeProject(dir, {
         "src/a.ts": DIRTY_TWO,
         "src/b.ts": CLEAN,
         "src/c.ts": "export function z() { return true; }\n",
@@ -269,13 +272,13 @@ describe("file-list contract", () => {
 
       mkdirSync(join(dir, ".quality"), { recursive: true });
 
-      setup(dir);
+      await setup(dir);
 
-      const baselineBefore = readFileSync(baselinePath(dir), "utf8");
+      const baselineBefore = await Bun.file(baselinePath(dir)).text();
 
       const result = run(args(dir), dir);
 
-      const baselineAfter = readFileSync(baselinePath(dir), "utf8");
+      const baselineAfter = await Bun.file(baselinePath(dir)).text();
 
       rmSync(dir, { recursive: true, force: true });
 
@@ -290,13 +293,13 @@ describe("file-list contract", () => {
       renamed: ShrinkCase;
     };
 
-    beforeAll(() => {
+    beforeAll(async () => {
       cases = {
-        atTwo: shrinkCase(
+        atTwo: await shrinkCase(
           (dir) => writeBase(dir, base()),
           () => ["--report", "json", "--test-command", PASS_TEST, "--lines", "2", "src/a.ts"],
         ),
-        atThree: shrinkCase(
+        atThree: await shrinkCase(
           (dir) => writeBase(dir, base()),
           () => [
             "--report",
@@ -309,11 +312,11 @@ describe("file-list contract", () => {
             "src/a.ts",
           ],
         ),
-        shrunk: shrinkCase(
-          (dir) => {
-            writeBase(dir, { version: 1, files: { "src/a.ts": 4 } });
+        shrunk: await shrinkCase(
+          async (dir) => {
+            await writeBase(dir, { version: 1, files: { "src/a.ts": 4 } });
 
-            writeFileSync(join(dir, "src/a.ts"), "export function a() {\n  return true;\n}\n");
+            await Bun.write(join(dir, "src/a.ts"), "export function a() {\n  return true;\n}\n");
           },
           () => [
             "--report",
@@ -326,7 +329,7 @@ describe("file-list contract", () => {
             "src/a.ts",
           ],
         ),
-        unlisted: shrinkCase(
+        unlisted: await shrinkCase(
           (dir) => writeBase(dir, base()),
           () => [
             "--report",
@@ -339,15 +342,15 @@ describe("file-list contract", () => {
             "src/c.ts",
           ],
         ),
-        renamed: shrinkCase(
-          (dir) => {
-            writeBase(dir, { version: 1, files: { "old.ts": 2 } });
+        renamed: await shrinkCase(
+          async (dir) => {
+            await writeBase(dir, { version: 1, files: { "old.ts": 2 } });
 
-            writeFileSync(join(dir, "new.ts"), DIRTY_TWO);
+            await Bun.write(join(dir, "new.ts"), DIRTY_TWO);
 
             const pairs = join(dir, "renames.txt");
 
-            writeFileSync(pairs, "old.ts\tnew.ts\n");
+            await Bun.write(pairs, "old.ts\tnew.ts\n");
           },
           (dir) => [
             "--report",
@@ -405,10 +408,10 @@ describe("file-list contract", () => {
     let dir: string;
     let result: RunResult;
 
-    beforeAll(() => {
+    beforeAll(async () => {
       dir = mkdtempSync(join(tmpdir(), "m4t-contract-scope-"));
 
-      writeProject(dir, {
+      await writeProject(dir, {
         "src/dirty.ts": DIRTY_TWO,
         "src/clean.ts": CLEAN,
       });
@@ -434,10 +437,10 @@ describe("file-list contract", () => {
     let result: RunResult;
     let firstPath: string | undefined;
 
-    beforeAll(() => {
+    beforeAll(async () => {
       const dir = mkdtempSync(join(tmpdir(), "m4t-stdin-"));
 
-      writeProject(dir, { "src/a.ts": CLEAN });
+      await writeProject(dir, { "src/a.ts": CLEAN });
 
       result = run(
         ["--report", "json", "--test-command", PASS_TEST, "--files-from", "-"],

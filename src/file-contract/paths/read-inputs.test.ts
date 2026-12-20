@@ -1,159 +1,96 @@
-import { test, expect, describe, beforeAll, afterAll } from "bun:test";
-import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { test, expect, describe } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPathLines, readRenamePairs, readStdinUtf8, pathExists } from "./read-inputs.ts";
 
-function stringReader(text: string) {
-  const payload = new TextEncoder().encode(text);
-  let sent = false;
+function stream(...texts: readonly string[]) {
+  const payloads = texts.map((text) => new TextEncoder().encode(text));
 
-  return () => ({
-    read: async () => {
-      if (sent) return { done: true, value: undefined };
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const payload of payloads) controller.enqueue(payload);
 
-      sent = true;
-
-      return { done: false, value: payload };
+      controller.close();
     },
   });
 }
 
-describe("read inputs", () => {
-  test("readStdinUtf8 uses the default stdin reader", async () => {
-    expect(await readStdinUtf8()).toBe("");
+describe("readStdinUtf8", () => {
+  test("no chunks", async () => {
+    expect(await readStdinUtf8(stream())).toBe("");
   });
 
-  test("readStdinUtf8 reassembles multi-chunk stdin", async () => {
-    const encoder = new TextEncoder();
-    const first = encoder.encode("src/");
-    const second = encoder.encode("a.ts\n");
-    let step = 0;
-
-    const reader = {
-      read: async () => {
-        if (step === 0) {
-          step = 1;
-
-          return { done: false, value: first };
-        }
-
-        if (step === 1) {
-          step = 2;
-
-          return { done: false, value: second };
-        }
-
-        return { done: true, value: undefined };
-      },
-    };
-
-    const text = await readStdinUtf8(() => reader);
-
-    expect(text).toBe("src/a.ts\n");
+  test("one chunk", async () => {
+    expect(await readStdinUtf8(stream("src/a.ts\n"))).toBe("src/a.ts\n");
   });
 
-  test("readStdinUtf8 decodes UTF-8 paths", async () => {
-    const encoder = new TextEncoder();
-    const payload = encoder.encode("src/a.ts\n");
-    let consumed = false;
-
-    const reader = {
-      read: async () => {
-        if (consumed) return { done: true, value: undefined };
-
-        consumed = true;
-
-        return { done: false, value: payload };
-      },
-    };
-
-    const text = await readStdinUtf8(() => reader);
-
-    expect(text).toBe("src/a.ts\n");
+  test("several chunks", async () => {
+    expect(await readStdinUtf8(stream("src/", "a.ts\n"))).toBe("src/a.ts\n");
   });
 
-  test("readPathLines uses a supplied stdin reader factory", async () => {
-    const paths = await readPathLines("-", "--files-from", stringReader("src/b.ts\n"));
+  test("a path outside ASCII", async () => {
+    expect(await readStdinUtf8(stream("src/café.ts\n"))).toBe("src/café.ts\n");
+  });
+});
 
-    expect(paths).toEqual(["src/b.ts"]);
+describe("readPathLines", () => {
+  test("paths from stdin", async () => {
+    expect(await readPathLines("-", "--files-from", stream("src/b.ts\n"))).toEqual(["src/b.ts"]);
   });
 
-  test("readPathLines reads stdin paths", async () => {
-    const encoder = new TextEncoder();
-    const payload = encoder.encode("src/a.ts\n");
-    let consumed = false;
-
-    const reader = {
-      read: async () => {
-        if (consumed) return { done: true, value: undefined };
-
-        consumed = true;
-
-        return { done: false, value: payload };
-      },
-    };
-
-    const paths = await readPathLines("-", "--files-from", () => reader);
-
-    expect(paths).toEqual(["src/a.ts"]);
+  test("a BOM", async () => {
+    await Promise.resolve(
+      expect(readPathLines("-", "paths", stream("\uFEFFa.ts\n"))).rejects.toThrow("BOM"),
+    );
   });
 
-  describe("file path inputs", () => {
-    let dir: string;
+  test("a NUL", async () => {
+    await Promise.resolve(
+      expect(readPathLines("-", "paths", stream("a\u0000.ts\n"))).rejects.toThrow("NUL"),
+    );
+  });
 
-    beforeAll(() => {
-      dir = mkdtempSync(join(tmpdir(), "m4t-read-in-"));
+  test("a missing file", async () => {
+    const missing = join(tmpdir(), "mutate4ts-read-inputs-missing");
 
-      writeFileSync(join(dir, "paths.txt"), "a.ts\n");
+    await Promise.resolve(expect(readPathLines(missing, "paths")).rejects.toThrow("cannot read"));
+  });
+});
 
-      writeFileSync(join(dir, "nul.txt"), "a\x00.ts\n");
+describe("readRenamePairs", () => {
+  test("a pair from stdin", async () => {
+    expect(await readRenamePairs("-", "renames", stream("old.ts\tnew.ts\n"))).toEqual([
+      { from: "old.ts", to: "new.ts" },
+    ]);
+  });
 
-      writeFileSync(join(dir, "bad-rename.txt"), "only-from\n");
-    });
+  test("a BOM", async () => {
+    await Promise.resolve(
+      expect(readRenamePairs("-", "renames", stream("\uFEFFa.ts\tb.ts\n"))).rejects.toThrow("BOM"),
+    );
+  });
 
-    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  test("a line without a tab", async () => {
+    await Promise.resolve(
+      expect(readRenamePairs("-", "renames", stream("only-from\n"))).rejects.toThrow("from<TAB>to"),
+    );
+  });
 
-    test("rejects BOM and NUL in path lists", async () => {
-      await Promise.resolve(
-        expect(readPathLines("-", "paths", stringReader("\uFEFFa.ts\n"))).rejects.toThrow("BOM"),
-      );
+  test("a line with too many tabs", async () => {
+    await Promise.resolve(
+      expect(readRenamePairs("-", "renames", stream("a.ts\tb.ts\textra.ts\n"))).rejects.toThrow(
+        "from<TAB>to",
+      ),
+    );
+  });
+});
 
-      await Promise.resolve(
-        expect(readPathLines(join(dir, "nul.txt"), "paths")).rejects.toThrow("NUL"),
-      );
-    });
+describe("pathExists", () => {
+  test("an existing path", async () => {
+    expect(await pathExists(import.meta.path)).toBe(true);
+  });
 
-    test("rejects missing files and bad rename lines", async () => {
-      await Promise.resolve(
-        expect(readPathLines(join(dir, "nope.txt"), "paths")).rejects.toThrow("cannot read"),
-      );
-
-      await Promise.resolve(
-        expect(readRenamePairs(join(dir, "bad-rename.txt"), "renames")).rejects.toThrow(
-          "from<TAB>to",
-        ),
-      );
-
-      writeFileSync(join(dir, "multi-tab.txt"), "a.ts\tb.ts\textra.ts\n");
-
-      await Promise.resolve(
-        expect(readRenamePairs(join(dir, "multi-tab.txt"), "renames")).rejects.toThrow(
-          "from<TAB>to",
-        ),
-      );
-
-      await Promise.resolve(
-        expect(readRenamePairs("-", "renames", stringReader("\uFEFFa.ts\tb.ts\n"))).rejects.toThrow(
-          "BOM",
-        ),
-      );
-    });
-
-    test("pathExists", async () => {
-      expect(await pathExists(join(dir, "paths.txt"))).toBe(true);
-
-      expect(await pathExists(join(dir, "missing.txt"))).toBe(false);
-    });
+  test("a missing path", async () => {
+    expect(await pathExists(join(tmpdir(), "mutate4ts-path-exists-missing"))).toBe(false);
   });
 });

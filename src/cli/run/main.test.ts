@@ -1,8 +1,8 @@
 import { describe, test, expect, spyOn } from "bun:test";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { FileError } from "../../engine/io/file-ops.ts";
 import * as baselineTransform from "../../file-contract/baseline/transform.ts";
 import * as cliRun from "./run.ts";
@@ -200,16 +200,16 @@ describe("cli-run entrypoints", () => {
 
     mkdirSync(join(dir, ".quality"), { recursive: true });
 
-    writeFileSync(join(dir, "src.ts"), "export const x = !true;\n");
+    await Bun.write(join(dir, "src.ts"), "export const x = !true;\n");
 
-    writeFileSync(join(dir, "legacy.ts"), "export const y = 1;\n");
+    await Bun.write(join(dir, "legacy.ts"), "export const y = 1;\n");
 
-    writeFileSync(
+    await Bun.write(
       join(dir, ".quality/mutate4ts-baseline.json"),
       JSON.stringify({ version: 1, files: { "legacy.ts": 1 } }),
     );
 
-    writeFileSync(join(dir, "renames.txt"), "legacy.ts\tsrc.ts\n");
+    await Bun.write(join(dir, "renames.txt"), "legacy.ts\tsrc.ts\n");
 
     const cwd = process.cwd();
 
@@ -285,15 +285,15 @@ describe("cli-run entrypoints", () => {
 
     process.emit("SIGINT");
 
-    await Effect.runPromise(fiber.await);
+    await Effect.runPromise(Fiber.await(fiber));
 
-    const first = fiber.unsafePoll();
+    const first = fiber.pollUnsafe();
 
-    expect(first).not.toBeNull();
+    expect(first).toBeDefined();
 
     process.emit("SIGINT");
 
-    expect(fiber.unsafePoll()).toBe(first);
+    expect(fiber.pollUnsafe()).toBe(first);
   });
 
   test("runScanMode handles empty target list", async () => {
@@ -319,9 +319,9 @@ describe("cli-run entrypoints", () => {
     const dir = mkdtempSync(join(tmpdir(), "m4t-one-scan-"));
     const body = "export function ready(x: number): number {\n  return x;\n}\n";
 
-    writeFileSync(join(dir, "a.ts"), body);
+    await Bun.write(join(dir, "a.ts"), body);
 
-    writeFileSync(join(dir, "b.ts"), body);
+    await Bun.write(join(dir, "b.ts"), body);
 
     const log = spyOn(console, "log");
     let capturedLog = "";
@@ -351,14 +351,14 @@ describe("cli-run entrypoints", () => {
 
     mkdirSync(join(dir, ".quality"), { recursive: true });
 
-    writeFileSync(join(dir, "src.ts"), "export const x = 1;\n");
+    await Bun.write(join(dir, "src.ts"), "export const x = 1;\n");
 
-    writeFileSync(
+    await Bun.write(
       join(dir, ".quality/mutate4ts-baseline.json"),
       JSON.stringify({ version: 1, files: { "src.ts": 1 } }),
     );
 
-    writeFileSync(join(dir, "renames.txt"), "");
+    await Bun.write(join(dir, "renames.txt"), "");
 
     const cwd = process.cwd();
 
@@ -389,9 +389,9 @@ describe("cli-run entrypoints", () => {
   test("renames without a baseline file do not fail the scan", async () => {
     const dir = mkdtempSync(join(tmpdir(), "m4t-norename-"));
 
-    writeFileSync(join(dir, "src.ts"), "export const x = 1;\n");
+    await Bun.write(join(dir, "src.ts"), "export const x = 1;\n");
 
-    writeFileSync(join(dir, "renames.txt"), "old.ts\tsrc.ts\n");
+    await Bun.write(join(dir, "renames.txt"), "old.ts\tsrc.ts\n");
 
     const cwd = process.cwd();
 
@@ -418,11 +418,11 @@ describe("cli-run entrypoints", () => {
 
     mkdirSync(join(dir, ".quality"), { recursive: true });
 
-    writeFileSync(join(dir, "src.ts"), "export const ready = true;\n");
+    await Bun.write(join(dir, "src.ts"), "export const ready = true;\n");
 
     const baselinePath = join(dir, ".quality/mutate4ts-baseline.json");
 
-    writeFileSync(
+    await Bun.write(
       baselinePath,
       JSON.stringify({ version: 1, files: { "src.ts": 100, "gone.ts": 1 } }),
     );
@@ -442,7 +442,7 @@ describe("cli-run entrypoints", () => {
         }),
       );
 
-      const doc = JSON.parse(readFileSync(baselinePath, "utf8")) as {
+      const doc = JSON.parse(await Bun.file(baselinePath).text()) as {
         files: Record<string, number>;
       };
 

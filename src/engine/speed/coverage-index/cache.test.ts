@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cacheDirectory } from "../cache/cache.ts";
@@ -11,7 +11,7 @@ let root: string;
 let cacheHome: string;
 let priorCacheHome: string | undefined;
 
-beforeEach(() => {
+beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "mutate4ts-cov-cache-"));
 
   cacheHome = mkdtempSync(join(tmpdir(), "mutate4ts-cache-home-"));
@@ -22,9 +22,9 @@ beforeEach(() => {
 
   mkdirSync(join(root, "src"), { recursive: true });
 
-  writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
+  await Bun.write(join(root, "src", "a.ts"), "export const a = 1;\n");
 
-  writeFileSync(join(root, "a.test.ts"), "test('a', () => {});\n");
+  await Bun.write(join(root, "a.test.ts"), "test('a', () => {});\n");
 });
 
 afterEach(() => {
@@ -48,7 +48,7 @@ describe("coverageKey", () => {
   test("a source edit changes the key", async () => {
     const before = await coverageKey(root, command);
 
-    writeFileSync(join(root, "src", "a.ts"), "export const a = 2;\n");
+    await Bun.write(join(root, "src", "a.ts"), "export const a = 2;\n");
 
     expect(await coverageKey(root, command)).not.toBe(before);
   });
@@ -68,9 +68,9 @@ describe("coverageKey", () => {
 
     mkdirSync(join(root, ".audit"), { recursive: true });
 
-    writeFileSync(join(root, ".audit", "trail.tsv"), "row\n");
+    await Bun.write(join(root, ".audit", "trail.tsv"), "row\n");
 
-    writeFileSync(join(root, "README.md"), "changed\n");
+    await Bun.write(join(root, "README.md"), "changed\n");
 
     expect(await coverageKey(root, command)).toBe(before);
   });
@@ -78,13 +78,13 @@ describe("coverageKey", () => {
   test("data fixtures and env files invalidate the key", async () => {
     const before = await coverageKey(root, command);
 
-    writeFileSync(join(root, "mode.yaml"), "mode: on\n");
+    await Bun.write(join(root, "mode.yaml"), "mode: on\n");
 
     const withFixture = await coverageKey(root, command);
 
     expect(withFixture).not.toBe(before);
 
-    writeFileSync(join(root, ".env"), "FEATURE=on\n");
+    await Bun.write(join(root, ".env"), "FEATURE=on\n");
 
     const withEnv = await coverageKey(root, command);
 
@@ -92,7 +92,7 @@ describe("coverageKey", () => {
 
     mkdirSync(join(root, ".fixtures"), { recursive: true });
 
-    writeFileSync(join(root, ".fixtures", "mode.txt"), "on\n");
+    await Bun.write(join(root, ".fixtures", "mode.txt"), "on\n");
 
     expect(await coverageKey(root, command)).not.toBe(withEnv);
   });
@@ -116,7 +116,7 @@ describe("coverage cache", () => {
   test("an edited tree does not reuse the old index", async () => {
     await saveCoverageCache(root, command, index());
 
-    writeFileSync(join(root, "src", "a.ts"), "export const a = 2;\n");
+    await Bun.write(join(root, "src", "a.ts"), "export const a = 2;\n");
 
     expect(await loadCoverageCache(root, command)).toBeNull();
   });
@@ -126,7 +126,7 @@ describe("coverage cache", () => {
 
     await saveCoverageCache(root, command, index(), key);
 
-    writeFileSync(join(root, "src", "a.ts"), "export const a = 2;\n");
+    await Bun.write(join(root, "src", "a.ts"), "export const a = 2;\n");
 
     const path = join(cacheDirectory(root), "coverage", `${process.pid}.json`);
 
@@ -142,7 +142,7 @@ describe("coverage cache", () => {
 
     const key = await coverageKey(root, command);
 
-    writeFileSync(
+    await Bun.write(
       join(dir, "other.json"),
       JSON.stringify({
         version: 1,
@@ -163,7 +163,7 @@ describe("coverage cache", () => {
 
     mkdirSync(dir, { recursive: true });
 
-    writeFileSync(join(dir, `${process.pid}.json`), "{not json");
+    await Bun.write(join(dir, `${process.pid}.json`), "{not json");
 
     expect(await loadCoverageCache(root, command)).toBeNull();
   });

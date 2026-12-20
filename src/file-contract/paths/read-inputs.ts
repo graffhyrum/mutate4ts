@@ -3,15 +3,11 @@ import type { RenamePair } from "../report/types.ts";
 
 const UTF8_BOM = "\uFEFF";
 
-type StdinReader = { read(): Promise<{ done: boolean; value?: Uint8Array }> };
+type StdinStream = ReadableStream<Uint8Array>;
 
-export async function readPathLines(
-  source: string,
-  label: string,
-  readerFactory?: () => StdinReader,
-) {
+export async function readPathLines(source: string, label: string, stdinStream?: StdinStream) {
   const text =
-    source === "-" ? await readStdinUtf8(readerFactory) : await readFileUtf8(source, label);
+    source === "-" ? await readStdinUtf8(stdinStream) : await readFileUtf8(source, label);
 
   if (text.startsWith(UTF8_BOM)) {
     throw new UsageError(`${label}: UTF-8 BOM is not allowed`);
@@ -35,13 +31,9 @@ export async function readPathLines(
   return paths;
 }
 
-export async function readRenamePairs(
-  source: string,
-  label: string,
-  readerFactory?: () => StdinReader,
-) {
+export async function readRenamePairs(source: string, label: string, stdinStream?: StdinStream) {
   const text =
-    source === "-" ? await readStdinUtf8(readerFactory) : await readFileUtf8(source, label);
+    source === "-" ? await readStdinUtf8(stdinStream) : await readFileUtf8(source, label);
 
   if (text.startsWith(UTF8_BOM)) {
     throw new UsageError(`${label}: UTF-8 BOM is not allowed`);
@@ -78,11 +70,9 @@ async function readFileUtf8(filePath: string, label: string) {
   }
 }
 
-export async function readStdinUtf8(
-  readerFactory: () => StdinReader = () => Bun.stdin.stream().getReader(),
-) {
+export async function readStdinUtf8(stdinStream: StdinStream = Bun.stdin.stream()) {
   const chunks: Uint8Array[] = [];
-  const reader = readerFactory();
+  const reader = stdinStream.getReader();
 
   while (true) {
     const { done, value } = await reader.read();
