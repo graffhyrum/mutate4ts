@@ -1,6 +1,10 @@
 import { test, expect, describe } from "bun:test";
 import { discoverFullScanKeys } from "../paths/discovery.ts";
-import { hasExplicitListExtension, isExcludedFromDiscovery } from "../paths/extensions.ts";
+import {
+  hasExplicitListExtension,
+  hasFullScanExtension,
+  isExcludedFromDiscovery,
+} from "../paths/extensions.ts";
 import { buildQualityReport, baselineWouldFail } from "./quality-report.ts";
 import { buildScopedKeys, resolveSelectionMode } from "../selection.ts";
 import { formatQualityReportJson } from "./quality-report.ts";
@@ -10,6 +14,9 @@ describe("file-contract units", () => {
   test("extension helpers", () => {
     expect(hasExplicitListExtension("a.ts")).toBe(true);
     expect(hasExplicitListExtension("a.js")).toBe(false);
+    expect(hasFullScanExtension("a.ts")).toBe(true);
+    expect(hasFullScanExtension("a.tsx")).toBe(true);
+    expect(hasFullScanExtension("a.js")).toBe(false);
     expect(isExcludedFromDiscovery("src/a.test.ts")).toBe(true);
     expect(isExcludedFromDiscovery("src/a.ts")).toBe(false);
     expect(isExcludedFromDiscovery("node_modules/pkg/a.ts")).toBe(true);

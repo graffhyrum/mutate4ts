@@ -769,6 +769,10 @@ describe("isBunTestCommand", () => {
     expect(isBunTestCommand(["/usr/bin/bun", "test"])).toBe(true);
   });
 
+  test("a Windows bun binary is detected", () => {
+    expect(isBunTestCommand(["C:\\tools\\bun", "test"])).toBe(true);
+  });
+
   test("a node test command is rejected", () => {
     expect(isBunTestCommand(["node", "test"])).toBe(false);
   });

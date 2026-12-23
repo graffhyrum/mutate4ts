@@ -105,6 +105,27 @@ describe("resolveFileSelection", () => {
     }
   });
 
+  test("--files and --files-from combine into one scoped list", async () => {
+    await Bun.write(join(dir, "src/b.ts"), "export const y = 2;\n");
+
+    await Bun.write(join(dir, "combo.txt"), "src/b.ts\n");
+
+    const cwd = process.cwd();
+
+    process.chdir(dir);
+
+    try {
+      const sel = await resolveFileSelection(
+        baseOpts({ filesFlags: ["src/a.ts"], filesFrom: "combo.txt" }),
+      );
+
+      expect(sel.mode).toBe("scoped");
+      expect(sel.targetKeys).toEqual(["src/a.ts", "src/b.ts"]);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   test("--files-from file and empty file triggers full scan", async () => {
     await Bun.write(join(dir, "list.txt"), "src/a.ts\n");
 
