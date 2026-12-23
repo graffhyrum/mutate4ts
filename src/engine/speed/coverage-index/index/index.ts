@@ -1,4 +1,5 @@
 import { isAbsolute, join, relative } from "node:path";
+import { normalizeRelKey } from "../discovery.ts";
 
 export class CoverageSnapshot {
   readonly #lines: Record<string, Record<string, readonly string[]>>;
@@ -110,11 +111,5 @@ function sumDurations(durations: ReadonlyMap<string, number>, testFiles: readonl
 function sourceKey(root: string, filePath: string) {
   const abs = isAbsolute(filePath) ? filePath : join(root, filePath);
 
-  return normalizeKey(relative(root, abs));
-}
-
-function normalizeKey(filePath: string) {
-  const posix = filePath.replaceAll("\\", "/");
-
-  return posix.startsWith("./") ? posix.slice(2) : posix;
+  return normalizeRelKey(relative(root, abs));
 }
