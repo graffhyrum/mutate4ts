@@ -1,5 +1,12 @@
 # mutate4ts
 
+## 3.2.1
+
+### Patch Changes
+
+- 99cbb3e: Update dependencies, migrate to the Effect 4 API, and keep TypeScript on 6.x so the AST API stays available. Stdin tests now use in-process streams instead of the terminal's stdin.
+- b84a87a: Deepen coverage collection in `src/engine/`, refactor `src/cli` and `src/file-contract`, split `speed.test.ts` by subject, and trim `vet/` and `quality-gate/`.
+
 ## 3.2.0
 
 ### Minor Changes
