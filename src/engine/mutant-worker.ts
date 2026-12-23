@@ -2,13 +2,13 @@ import { join } from "node:path";
 import type { MutationSite } from "../mutations/registry.ts";
 import { applyMutation } from "./ast/apply.ts";
 import { MutationResult } from "./score/result.ts";
-import { restoreFile, writeMutant } from "./speed/work.ts";
+import { restoreFile, writeMutant } from "./speed/work/work.ts";
 import type { ResultCache } from "./speed/cache/cache.ts";
-import { createSandbox } from "./speed/sandbox.ts";
-import type { ProjectSandbox } from "./speed/sandbox.ts";
+import { createSandbox } from "./speed/sandbox/sandbox.ts";
+import type { ProjectSandbox } from "./speed/sandbox/sandbox.ts";
 import { runTest } from "./run/runner.ts";
 import { computeTimeoutMs } from "./run/timeout.ts";
-import type { CoverageIndex } from "./speed/coverage-index/index.ts";
+import type { CoverageIndex } from "./speed/coverage-index/index/index.ts";
 import type { MemoryGate } from "./speed/budget/budget.ts";
 
 type WorkerPlan = {

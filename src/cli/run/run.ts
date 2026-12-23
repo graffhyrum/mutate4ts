@@ -12,8 +12,8 @@ import {
 import { applyRenamesInMemory } from "../../file-contract/baseline/transform.ts";
 import { readRenamePairs } from "../../file-contract/paths/read-inputs.ts";
 import { selectTargetFiles } from "../../file-contract/selection.ts";
-import { scanFile, readFile } from "../../engine/run/scan.ts";
-import type { ScanError } from "../../engine/run/scan.ts";
+import { scanFile, readFile } from "../../engine/run/scan/scan.ts";
+import type { ScanError } from "../../engine/run/scan/scan.ts";
 import type { BaselineFailedError, SpawnError } from "../../engine/io/baseline.ts";
 import { drainMutationRuns, executeMutations } from "../../engine/run/execute.ts";
 import type { FileError } from "../../engine/io/file-ops.ts";
@@ -24,7 +24,7 @@ import { MemoryGate, splitWorkers } from "../../engine/speed/budget/budget.ts";
 import { loadResultCache, type ResultCache } from "../../engine/speed/cache/cache.ts";
 import { killActiveProcesses } from "../../engine/run/timeout.ts";
 import { computeTimeoutMs } from "../../engine/run/timeout.ts";
-import { prepareMutationRun, type PreparedRun } from "./prepare.ts";
+import { prepareMutationRun, type PreparedRun } from "./prepare/prepare.ts";
 import { runScanMode } from "./scan-mode.ts";
 import { fatalOutcome } from "../../engine/score/exit-code.ts";
 import {
