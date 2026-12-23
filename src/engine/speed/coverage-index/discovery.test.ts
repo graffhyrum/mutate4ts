@@ -2,14 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  addHit,
-  coverageDirectory,
-  coverageFailed,
-  discoverTestFiles,
-  freezeHits,
-  splitRoundRobin,
-} from "./discovery.ts";
+import { collectCoverage } from "./collect.ts";
+import { discoverTestFiles } from "./discovery.ts";
 
 let root: string;
 
@@ -85,84 +79,129 @@ describe("discoverTestFiles", () => {
   });
 });
 
-describe("coverageDirectory", () => {
-  test("a missing bunfig defaults to coverage", async () => {
-    expect(await coverageDirectory(root)).toBe("coverage");
+describe("collectCoverage", () => {
+  test("a custom coverageDir still maps covering tests", async () => {
+    await writeCoveredProject(root, "cov");
+
+    const index = await collectCoverage({
+      projectRoot: root,
+      command: ["bun", "test", "pick.test.ts"],
+      concurrency: 1,
+      noCache: true,
+    });
+
+    expect(index.coveringTests("src/pick.ts", [2])).toEqual(["pick.test.ts"]);
   });
 
-  test("a quoted coverageDir is read from bunfig", async () => {
-    await Bun.write(join(root, "bunfig.toml"), '[test]\ncoverageDir = "cov"\n');
+  test("a missing bunfig still maps covering tests from the default coverage dir", async () => {
+    await writeCoveredProject(root, null);
 
-    expect(await coverageDirectory(root)).toBe("cov");
+    const index = await collectCoverage({
+      projectRoot: root,
+      command: ["bun", "test", "pick.test.ts"],
+      concurrency: 1,
+      noCache: true,
+    });
+
+    expect(index.coveringTests("src/pick.ts", [2])).toEqual(["pick.test.ts"]);
   });
 
-  test("an unquoted coverageDir is read from bunfig", async () => {
-    await Bun.write(join(root, "bunfig.toml"), "[test]\ncoverageDir = cov\n");
+  test("a passing suite under a high coverage threshold still collects", async () => {
+    await writeCoveredProject(root, "cov", 0.95);
 
-    expect(await coverageDirectory(root)).toBe("cov");
+    const index = await collectCoverage({
+      projectRoot: root,
+      command: ["bun", "test", "pick.test.ts"],
+      concurrency: 1,
+      noCache: true,
+    });
+
+    expect(index.coveringTests("src/pick.ts", [2])).toEqual(["pick.test.ts"]);
   });
 
-  test("an empty coverageDir falls back to coverage", async () => {
-    await Bun.write(join(root, "bunfig.toml"), '[test]\ncoverageDir = ""\n');
+  test("a failing test file fails the coverage pass", async () => {
+    await writeCoveredProject(root, "cov");
 
-    expect(await coverageDirectory(root)).toBe("coverage");
+    await Bun.write(
+      join(root, "bad.test.ts"),
+      [
+        'import { test, expect } from "bun:test";',
+        'test("fails", () => { expect(1).toBe(2); });',
+        "",
+      ].join("\n"),
+    );
+
+    await Promise.resolve(
+      expect(
+        collectCoverage({
+          projectRoot: root,
+          command: ["bun", "test", "bad.test.ts"],
+          concurrency: 1,
+          noCache: true,
+        }),
+      ).rejects.toMatchObject({ _tag: "BaselineFailedError" }),
+    );
+  });
+
+  test("two workers still attribute each covering test", async () => {
+    await writeCoveredProject(root, "cov");
+
+    await Bun.write(
+      join(root, "other.test.ts"),
+      [
+        'import { test, expect } from "bun:test";',
+        'import { pick } from "./src/pick";',
+        'test("other", () => { expect(pick(false)).toBe(0); });',
+        "",
+      ].join("\n"),
+    );
+
+    const index = await collectCoverage({
+      projectRoot: root,
+      command: ["bun", "test", "pick.test.ts", "other.test.ts"],
+      concurrency: 2,
+      noCache: true,
+    });
+
+    expect(index.coveringTests("src/pick.ts", [2])).toEqual(["other.test.ts", "pick.test.ts"]);
+    expect(index.coveringTests("src/pick.ts", [3])).toEqual(["other.test.ts"]);
   });
 });
 
-describe("coverageFailed", () => {
-  test("a timeout is a failure", () => {
-    expect(coverageFailed(0, true, " 0 fail\n")).toBe(true);
-  });
+async function writeCoveredProject(dir: string, coverageDir: string | null, threshold = 0) {
+  mkdirSync(join(dir, "src"), { recursive: true });
 
-  test("exit 0 is not a failure", () => {
-    expect(coverageFailed(0, false, " 1 fail\n")).toBe(false);
-  });
+  if (coverageDir !== null) {
+    await Bun.write(
+      join(dir, "bunfig.toml"),
+      [
+        "[test]",
+        "coverage = true",
+        `coverageThreshold = ${threshold}`,
+        `coverageDir = "${coverageDir}"`,
+        "",
+      ].join("\n"),
+    );
+  }
 
-  test("a non-zero exit with 0 fail is not a failure", () => {
-    expect(coverageFailed(1, false, " 2 pass\n 0 fail\n")).toBe(false);
-  });
+  await Bun.write(
+    join(dir, "src", "pick.ts"),
+    [
+      "export function pick(flag: boolean): number {",
+      "  if (flag) return 1;",
+      "  return 0;",
+      "}",
+      "",
+    ].join("\n"),
+  );
 
-  test("a non-zero exit with a fail count is a failure", () => {
-    expect(coverageFailed(1, false, " 1 pass\n 1 fail\n")).toBe(true);
-  });
-
-  test("a non-zero exit with no fail line is a failure", () => {
-    expect(coverageFailed(1, false, "crashed\n")).toBe(true);
-  });
-
-  test("ANSI color around the fail count is ignored", () => {
-    expect(coverageFailed(1, false, "\u001b[32m 0 fail\u001b[0m\n")).toBe(false);
-  });
-
-  test("the last fail count wins", () => {
-    expect(coverageFailed(1, false, " 1 fail\n 0 fail\n")).toBe(false);
-  });
-});
-
-describe("splitRoundRobin", () => {
-  test("files rotate across workers", () => {
-    expect(splitRoundRobin(["a", "b", "c", "d"], 2)).toEqual([
-      ["a", "c"],
-      ["b", "d"],
-    ]);
-  });
-
-  test("extra workers stay empty", () => {
-    expect(splitRoundRobin(["a"], 3)).toEqual([["a"], [], []]);
-  });
-});
-
-describe("addHit and freezeHits", () => {
-  test("hits from two tests freeze as a sorted covering list", () => {
-    const hits = new Map<string, Map<number, Set<string>>>();
-
-    addHit(hits, "src/t.ts", new Set([2, 3]), "b.test.ts");
-
-    addHit(hits, "src/t.ts", new Set([2]), "a.test.ts");
-
-    const frozen = freezeHits(hits);
-
-    expect(frozen.get("src/t.ts")?.get(2)).toEqual(["a.test.ts", "b.test.ts"]);
-    expect(frozen.get("src/t.ts")?.get(3)).toEqual(["b.test.ts"]);
-  });
-});
+  await Bun.write(
+    join(dir, "pick.test.ts"),
+    [
+      'import { test, expect } from "bun:test";',
+      'import { pick } from "./src/pick";',
+      'test("true", () => { expect(pick(true)).toBe(1); });',
+      "",
+    ].join("\n"),
+  );
+}
