@@ -2,7 +2,7 @@ import { lstat, mkdir, readdir, rename } from "node:fs/promises";
 import { basename, extname, join, sep } from "node:path";
 import { type } from "arktype";
 import { cacheDirectory } from "../../cache/cache.ts";
-import { hashContent } from "../../cache/hash.ts";
+import { hashBytes, hashContent } from "../../cache/hash.ts";
 import { CoverageIndex, CoverageSnapshot } from "../index/index.ts";
 
 const VERSION = 1;
@@ -133,10 +133,6 @@ function isNonNullPart(part: string | null): part is string {
 
 function isEnvFile(name: string) {
   return name === ".env" || name.startsWith(".env.");
-}
-
-function hashBytes(bytes: Uint8Array) {
-  return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }
 
 async function isRegularFile(path: string) {

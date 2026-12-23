@@ -28,7 +28,7 @@ async function walkTests(root: string) {
 
   for (const name of names) {
     const abs = isAbsolute(name) ? name : join(root, name);
-    const rel = normalizeKey(relative(root, abs));
+    const rel = normalizeRelKey(relative(root, abs));
     const parts = rel.split("/");
 
     if (parts.some((part) => SKIP_DIRS.has(part))) continue;
@@ -50,10 +50,10 @@ async function expandPositional(root: string, all: readonly string[], positional
 
   const info = await stat(abs).catch(() => null);
 
-  if (info?.isFile()) return [normalizeKey(relative(root, abs))];
+  if (info?.isFile()) return [normalizeRelKey(relative(root, abs))];
 
   if (info?.isDirectory()) {
-    const prefix = normalizeKey(relative(root, abs));
+    const prefix = normalizeRelKey(relative(root, abs));
 
     return all.filter((file) => file === prefix || file.startsWith(`${prefix}/`));
   }
@@ -61,7 +61,7 @@ async function expandPositional(root: string, all: readonly string[], positional
   return all.filter((file) => file.includes(positional));
 }
 
-function normalizeKey(filePath: string) {
+export function normalizeRelKey(filePath: string) {
   const posix = filePath.replaceAll("\\", "/");
 
   return posix.startsWith("./") ? posix.slice(2) : posix;
