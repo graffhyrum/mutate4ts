@@ -64,14 +64,6 @@ export async function collectCoverage(input: {
   }
 }
 
-export function isBunTestCommand(command: readonly string[]) {
-  const bin = command[0] ?? "";
-  const slash = Math.max(bin.lastIndexOf("/"), bin.lastIndexOf("\\"));
-  const name = slash === -1 ? bin : bin.slice(slash + 1);
-
-  return name === "bun" && command[1] === "test";
-}
-
 async function runCoverage(
   input: {
     readonly command: readonly string[];

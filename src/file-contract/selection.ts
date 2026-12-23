@@ -1,23 +1,68 @@
+import { discoverFullScanKeys } from "./paths/discovery.ts";
 import { hasExplicitListExtension } from "./paths/extensions.ts";
-import { comparePath } from "./paths/path-key.ts";
-import { pathExists } from "./paths/read-inputs.ts";
+import { comparePath, normalizeBaselineKey } from "./paths/path-key.ts";
+import { pathExists, readPathLines } from "./paths/read-inputs.ts";
 
 export type SelectionMode = "full" | "scoped";
 
-export type FileSelection = {
-  mode: SelectionMode;
-  scopedKeys: string[];
-  legacySourcePresent: boolean;
-};
-
-export type TargetingInputs = {
-  filesFlags: string[];
+type TargetingInputs = {
+  filesFlags: readonly string[];
   filesFromPresent: boolean;
   filesFromEmpty: boolean;
   legacySourcePresent: boolean;
 };
 
-export function resolveSelectionMode(inputs: TargetingInputs) {
+export class FileTargets {
+  readonly #mode: SelectionMode;
+  readonly #targetKeys: readonly string[];
+
+  constructor(mode: SelectionMode, targetKeys: readonly string[]) {
+    this.#mode = mode;
+    this.#targetKeys = targetKeys;
+  }
+
+  get mode() {
+    return this.#mode;
+  }
+
+  get targetKeys() {
+    return this.#targetKeys;
+  }
+}
+
+export async function selectTargetFiles(input: {
+  readonly filesFlags: readonly string[];
+  readonly filesFrom: string | undefined;
+  readonly legacySourceFile: string | undefined;
+}) {
+  const literal: string[] = [...input.filesFlags];
+
+  if (input.legacySourceFile) {
+    literal.push(normalizeBaselineKey(input.legacySourceFile));
+  }
+
+  const fromLines =
+    input.filesFrom === undefined
+      ? undefined
+      : await readPathLines(input.filesFrom, "--files-from");
+
+  if (fromLines !== undefined) literal.push(...fromLines);
+
+  const mode = resolveSelectionMode({
+    filesFlags: input.filesFlags,
+    filesFromPresent: input.filesFrom !== undefined,
+    filesFromEmpty: fromLines !== undefined && fromLines.length === 0,
+    legacySourcePresent: input.legacySourceFile !== undefined,
+  });
+
+  if (mode === "full") {
+    return new FileTargets(mode, await discoverFullScanKeys());
+  }
+
+  return new FileTargets("scoped", await buildScopedKeys(literal));
+}
+
+function resolveSelectionMode(inputs: TargetingInputs) {
   const hasFiles = inputs.filesFlags.length > 0;
   const hasLegacy = inputs.legacySourcePresent;
   const hasFilesFrom = inputs.filesFromPresent;
@@ -33,7 +78,7 @@ export function resolveSelectionMode(inputs: TargetingInputs) {
   return "scoped";
 }
 
-export async function buildScopedKeys(literalPaths: string[]) {
+async function buildScopedKeys(literalPaths: string[]) {
   const raw = [...new Set(literalPaths)].sort(comparePath);
   const out: string[] = [];
 

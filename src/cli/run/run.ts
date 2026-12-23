@@ -11,7 +11,7 @@ import {
 } from "../../file-contract/baseline/document.ts";
 import { applyRenamesInMemory } from "../../file-contract/baseline/transform.ts";
 import { readRenamePairs } from "../../file-contract/paths/read-inputs.ts";
-import { resolveFileSelection } from "../targeting.ts";
+import { selectTargetFiles } from "../../file-contract/selection.ts";
 import { scanFile, readFile } from "../../engine/run/scan.ts";
 import type { ScanError } from "../../engine/run/scan.ts";
 import type { BaselineFailedError, SpawnError } from "../../engine/io/baseline.ts";
@@ -76,7 +76,11 @@ export async function runMain(
 
   if (opts.updateBaseline) assertBaselinePresent(baseline);
 
-  const selection = await resolveFileSelection(opts);
+  const selection = await selectTargetFiles({
+    filesFlags: opts.filesFlags,
+    filesFrom: opts.filesFrom,
+    legacySourceFile: opts.legacySourceFile,
+  });
 
   const renamePairs =
     opts.renamesFrom !== undefined ? await readRenamePairs(opts.renamesFrom, "--renames-from") : [];
