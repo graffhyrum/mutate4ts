@@ -60,6 +60,10 @@ export function bailCommand(command: readonly string[]) {
   return [command[0] ?? "bun", "test", "--bail=1", ...kept];
 }
 
+export function isBunTestCommand(command: readonly string[]) {
+  return command[1] === "test" && isBunExecutable(command[0] ?? "");
+}
+
 function isBunExecutable(bin: string) {
   const slash = Math.max(bin.lastIndexOf("/"), bin.lastIndexOf("\\"));
 

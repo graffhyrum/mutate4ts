@@ -11,10 +11,16 @@ import { mutationSpan } from "../ast/span.ts";
 import { executeMutations } from "../run/execute.ts";
 import { computeTimeoutMs } from "../run/timeout.ts";
 import { fromStored } from "../score/result.ts";
-import { bailCommand, coverageArgv, selectedTestCommand, testPositionals } from "./bun-args.ts";
+import {
+  bailCommand,
+  coverageArgv,
+  isBunTestCommand,
+  selectedTestCommand,
+  testPositionals,
+} from "./bun-args.ts";
 import { MemoryGate } from "./budget/budget.ts";
 import { cacheDirectory, loadResultCache, ResultCache } from "./cache/cache.ts";
-import { collectCoverage, isBunTestCommand } from "./coverage-index/collect.ts";
+import { collectCoverage } from "./coverage-index/collect.ts";
 import { CoverageIndex } from "./coverage-index/index.ts";
 import { parseLcov } from "./coverage-index/lcov.ts";
 import { createSandbox } from "./sandbox.ts";
@@ -767,6 +773,10 @@ describe("isBunTestCommand", () => {
 
   test("an absolute bun binary is detected", () => {
     expect(isBunTestCommand(["/usr/bin/bun", "test"])).toBe(true);
+  });
+
+  test("a Windows bun binary is detected", () => {
+    expect(isBunTestCommand(["C:\\tools\\bun", "test"])).toBe(true);
   });
 
   test("a node test command is rejected", () => {
