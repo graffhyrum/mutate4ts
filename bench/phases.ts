@@ -4,9 +4,11 @@ import { parseArgs } from "node:util";
 
 type CoverageModule = typeof import("../src/engine/speed/coverage-index/collect.ts");
 
-type SandboxModule = typeof import("../src/engine/speed/sandbox.ts");
+type SandboxModule = typeof import("../src/engine/speed/sandbox/sandbox.ts");
 
 const HELP = `Usage: bun bench/phases.ts --engine <dir> --target <dir> [--concurrency <n>] [--coverage-module <path>]`;
+
+if (import.meta.main) await main();
 
 async function main() {
   const parsed = parseArgs({
@@ -49,7 +51,7 @@ async function main() {
 
   const coverage: CoverageModule = await import(join(engine, modulePath));
 
-  const sandbox: SandboxModule = await import(join(engine, "src/engine/speed/sandbox.ts"));
+  const sandbox: SandboxModule = await import(join(engine, "src/engine/speed/sandbox/sandbox.ts"));
 
   const timed = async (label: string, work: () => Promise<unknown>) => {
     const started = performance.now();
@@ -91,5 +93,3 @@ async function main() {
     }),
   );
 }
-
-if (import.meta.main) await main();

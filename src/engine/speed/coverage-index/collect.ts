@@ -5,11 +5,11 @@ import { killActiveProcesses } from "../../run/timeout.ts";
 import { runTest } from "../../run/runner.ts";
 import { coverageArgv } from "../bun-args.ts";
 import { MemoryGate } from "../budget/budget.ts";
-import { createSandbox, type ProjectSandbox } from "../sandbox.ts";
-import { coverageKey, loadCoverageCache, saveCoverageCache } from "./cache.ts";
+import { createSandbox, type ProjectSandbox } from "../sandbox/sandbox.ts";
+import { coverageKey, loadCoverageCache, saveCoverageCache } from "./cache/cache.ts";
 import { discoverTestFiles } from "./discovery.ts";
-import { CoverageIndex } from "./index.ts";
-import { parseLcov } from "./lcov.ts";
+import { CoverageIndex } from "./index/index.ts";
+import { parseLcov } from "./lcov/lcov.ts";
 
 const COVERAGE_TIMEOUT_MS = 180_000;
 const ESCAPE = "\u001b";

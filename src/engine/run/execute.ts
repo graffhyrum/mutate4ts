@@ -6,8 +6,8 @@ import { fromStored, MutationResult, uncoveredOutcome } from "../score/result.ts
 import { MemoryGate } from "../speed/budget/budget.ts";
 import { loadResultCache, type ResultCache } from "../speed/cache/cache.ts";
 import { hashContent } from "../speed/cache/hash.ts";
-import type { CoverageIndex } from "../speed/coverage-index/index.ts";
-import { buildPlan } from "../speed/work.ts";
+import type { CoverageIndex } from "../speed/coverage-index/index/index.ts";
+import { buildPlan } from "../speed/work/work.ts";
 
 export type Plan = {
   readonly command: readonly string[];

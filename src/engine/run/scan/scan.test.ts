@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { scanFile } from "./scan.ts";
 
-const sample = join(import.meta.dir, "..", "..", "..", "test", "fixtures", "sample.ts");
+const sample = join(import.meta.dir, "..", "..", "..", "..", "test", "fixtures", "sample.ts");
 
 test("scanFile finds mutation sites in a file", async () => {
   const sites = await Effect.runPromise(scanFile(sample));

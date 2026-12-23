@@ -1,9 +1,9 @@
 import { lstat, mkdir, readdir, rename } from "node:fs/promises";
 import { basename, extname, join, sep } from "node:path";
 import { type } from "arktype";
-import { cacheDirectory } from "../cache/cache.ts";
-import { hashContent } from "../cache/hash.ts";
-import { CoverageIndex, CoverageSnapshot } from "./index.ts";
+import { cacheDirectory } from "../../cache/cache.ts";
+import { hashContent } from "../../cache/hash.ts";
+import { CoverageIndex, CoverageSnapshot } from "../index/index.ts";
 
 const VERSION = 1;
 const SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".quality", ".cache"]);
