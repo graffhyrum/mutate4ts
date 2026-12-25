@@ -175,6 +175,54 @@ test("exclusive runs one body at a time and releases after a throw", async () =>
   }
 });
 
+test("a stale lock from a dead process is reclaimed", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-lock-stale-"));
+
+  const lockPath = path.join(dir, "lock");
+
+  try {
+    await Bun.write(lockPath, "99999999");
+
+    expect(await exclusive(async () => "ran", lockPath)).toBe("ran");
+
+    expect(await Bun.file(lockPath).exists()).toBe(false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("an empty lock from a killed process is reclaimed", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-lock-empty-"));
+
+  const lockPath = path.join(dir, "lock");
+
+  try {
+    await Bun.write(lockPath, "");
+
+    expect(await exclusive(async () => "ran", lockPath)).toBe("ran");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a lock whose owner dies while another caller waits is reclaimed", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-lock-crash-"));
+
+  const lockPath = path.join(dir, "lock");
+
+  try {
+    await Bun.write(lockPath, String(process.pid));
+
+    const waiting = exclusive(async () => "ran", lockPath);
+
+    await Bun.write(lockPath, "99999999");
+
+    expect(await waiting).toBe("ran");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a lock path whose parent is missing fails instead of waiting", async () => {
   const missing = path.join(tmpdir(), "mutate4ts-lock-missing", "lock");
   let failed = false;
