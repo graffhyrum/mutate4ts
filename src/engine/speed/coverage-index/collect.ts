@@ -29,13 +29,15 @@ export async function collectCoverage(input: {
 }) {
   const boxes: ProjectSandbox[] = [];
 
-  for (let index = 0; index < Math.max(1, input.concurrency); index++)
+  try {
     boxes.push(await createSandbox(input.projectRoot));
 
-  try {
     const measured = boxes[0];
 
     if (measured === undefined) throw new Error("no coverage sandbox");
+
+    for (let index = 1; index < Math.max(1, input.concurrency); index++)
+      boxes.push(await measured.duplicate());
 
     const key = await coverageKey(measured.root, input.command);
 
@@ -130,9 +132,13 @@ async function coverSlice(
   for (const file of files) {
     if (signal.aborted) return;
 
-    if (gate !== undefined) await gate.acquire(signal);
+    let acquired = false;
 
     try {
+      if (gate !== undefined) await gate.acquire(signal);
+
+      acquired = true;
+
       const measured = await coverFile(box, command, file, signal);
 
       gate?.observe(measured.peakRssKb);
@@ -147,7 +153,7 @@ async function coverSlice(
 
       throw error;
     } finally {
-      gate?.release();
+      if (acquired) gate?.release();
     }
   }
 }

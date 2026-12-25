@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { boundedAvailableKb, cgroupAvailableKb } from "./cgroup.ts";
 import { admitWorkers, MemorySnapshot, readMemorySnapshot } from "./memory.ts";
 import { MemoryGate, splitWorkers } from "./budget.ts";
 
@@ -150,6 +154,10 @@ describe("MemoryGate", () => {
     controller.abort();
 
     await Promise.resolve(expect(waiting).rejects.toThrow("memory budget: cancelled"));
+
+    gate.release();
+
+    await Promise.resolve(expect(gate.acquire()).resolves.toBeUndefined());
   });
 
   test("acquire fails visibly when memory never frees up", async () => {
@@ -174,5 +182,78 @@ describe("readMemorySnapshot", () => {
     expect(value.availableKb()).toBeGreaterThan(0);
     expect(value.totalKb()).toBeGreaterThanOrEqual(value.availableKb());
     expect(value.cpus()).toBeGreaterThan(0);
+  });
+});
+
+describe("boundedAvailableKb", () => {
+  test("no cgroup limit leaves the host value alone", () => {
+    expect(boundedAvailableKb(4096, null)).toBe(4096);
+  });
+
+  test("a tighter cgroup limit wins", () => {
+    expect(boundedAvailableKb(4096, 1024)).toBe(1024);
+  });
+
+  test("a looser cgroup limit cannot raise the host value", () => {
+    expect(boundedAvailableKb(4096, 8192)).toBe(4096);
+  });
+
+  test("a full cgroup leaves nothing usable", () => {
+    expect(boundedAvailableKb(4096, 0)).toBe(0);
+  });
+});
+
+describe("cgroupAvailableKb", () => {
+  test("reports a numeric limit or that none is visible", async () => {
+    const value = await cgroupAvailableKb();
+
+    expect(value === null || (Number.isFinite(value) && value >= 0)).toBe(true);
+  });
+
+  test("a v2 limit and current usage give the usable bytes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mutate4ts-cgroup-"));
+    const limit = join(dir, "limit");
+    const current = join(dir, "current");
+
+    try {
+      await Bun.write(limit, String(1024 * 1024 * 1024));
+
+      await Bun.write(current, String(256 * 1024 * 1024));
+
+      expect(await cgroupAvailableKb([limit, current, "", ""])).toBe(768 * 1024);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a v1 limit is used when no v2 limit exists", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mutate4ts-cgroup-"));
+    const limit = join(dir, "v1limit");
+    const used = join(dir, "v1used");
+
+    try {
+      await Bun.write(limit, String(512 * 1024 * 1024));
+
+      await Bun.write(used, String(2 * 1024));
+
+      expect(await cgroupAvailableKb(["", "", limit, used])).toBe(512 * 1024 - 2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("an unbounded or absent cgroup reports no limit", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mutate4ts-cgroup-"));
+    const huge = join(dir, "huge");
+
+    try {
+      await Bun.write(huge, String(1e16));
+
+      expect(await cgroupAvailableKb(["", "", "", ""])).toBeNull();
+
+      expect(await cgroupAvailableKb(["", "", huge, ""])).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

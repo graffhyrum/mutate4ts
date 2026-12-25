@@ -125,7 +125,7 @@ async function runSlot(
 
   if (opts.signal?.aborted) return;
 
-  if (opts.gate !== undefined) await opts.gate.acquire();
+  if (opts.gate !== undefined) await opts.gate.acquire(opts.signal);
 
   let result: MutationResult;
 

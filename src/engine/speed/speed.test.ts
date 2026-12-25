@@ -505,6 +505,30 @@ describe("collectCoverage", () => {
     }
   });
 
+  test("more worker copies do not change the measured index", async () => {
+    const root = await tinyTestProject();
+
+    try {
+      const input = {
+        projectRoot: root,
+        command: ["bun", "test"],
+        noCache: true,
+      };
+
+      const single = await collectCoverage({ ...input, concurrency: 1 });
+
+      const parallel = await collectCoverage({ ...input, concurrency: 3 });
+
+      expect(parallel.coveringTests("src/target.ts", [2, 3])).toEqual(
+        single.coveringTests("src/target.ts", [2, 3]),
+      );
+
+      expect(parallel.durationMs(["a.test.ts", "b.test.ts"])).toBeGreaterThan(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("a missing test executable is reported as a spawn error", async () => {
     const root = await tinyTestProject();
 
