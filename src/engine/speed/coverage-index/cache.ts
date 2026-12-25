@@ -6,25 +6,33 @@ import { hashContent } from "../cache/hash.ts";
 import { CoverageIndex, CoverageSnapshot } from "./index.ts";
 
 const VERSION = 1;
-const SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".quality", ".cache"]);
 
-const INPUT_EXTENSIONS = new Set([
-  ".ts",
-  ".tsx",
-  ".mts",
-  ".cts",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".json",
-  ".toml",
-  ".yaml",
-  ".yml",
-  ".txt",
-  ".csv",
-  ".xml",
+const SKIP_DIRS = new Set([
+  "node_modules",
+  "dist",
+  ".git",
+  ".quality",
+  ".cache",
+  ".audit",
+  ".mutate4ts-cache",
 ]);
+
+const IGNORE_EXTENSIONS = new Set([
+  ".md",
+  ".mdx",
+  ".svg",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".ico",
+  ".pdf",
+  ".tsv",
+  ".log",
+]);
+
+const GENERATED_FILES = new Set([".vet-metrics.jsonl", ".DS_Store"]);
 
 const coverageDocument = type({
   version: "1",
@@ -106,11 +114,9 @@ export async function coverageKey(projectRoot: string, command: readonly string[
 
       if (segments.some((part) => SKIP_DIRS.has(part))) return null;
 
-      if (name.startsWith(".") && !isEnvFile(name)) return null;
-
       if (segments[0] === "coverage") return null;
 
-      if (!isEnvFile(name) && !INPUT_EXTENSIONS.has(extname(name))) return null;
+      if (IGNORE_EXTENSIONS.has(extname(name)) || GENERATED_FILES.has(name)) return null;
 
       const abs = join(projectRoot, rel);
 
@@ -129,10 +135,6 @@ export async function coverageKey(projectRoot: string, command: readonly string[
 
 function isNonNullPart(part: string | null): part is string {
   return part !== null;
-}
-
-function isEnvFile(name: string) {
-  return name === ".env" || name.startsWith(".env.");
 }
 
 function hashBytes(bytes: Uint8Array) {

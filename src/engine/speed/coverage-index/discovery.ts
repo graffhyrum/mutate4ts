@@ -28,13 +28,37 @@ export async function coverageDirectory(root: string) {
 
   if (!(await bunfig.exists())) return "coverage";
 
-  const match = (await bunfig.text()).match(
-    /coverageDir\s*=\s*["']?([^"'\n#]+?)["']?\s*(?:#.*)?$/m,
-  );
+  for (const line of (await bunfig.text()).split("\n")) {
+    const match = /^coverageDir\s*=\s*(.+)$/.exec(stripComment(line).trim());
+    const raw = match?.[1]?.trim();
 
-  const dir = match?.[1]?.trim();
+    if (raw === undefined || raw.length === 0) continue;
 
-  return dir !== undefined && dir.length > 0 ? dir : "coverage";
+    const quoted = /^(["'])(.*)\1$/.exec(raw);
+
+    return quoted?.[2] ?? raw;
+  }
+
+  return "coverage";
+}
+
+function stripComment(line: string) {
+  let quote = "";
+
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index];
+
+    if (quote !== "") {
+      if (char === quote) quote = "";
+
+      continue;
+    }
+
+    if (char === '"' || char === "'") quote = char;
+    else if (char === "#") return line.slice(0, index);
+  }
+
+  return line;
 }
 
 export function coverageFailed(exitCode: number, timedOut: boolean, output: string) {
