@@ -1,5 +1,16 @@
 # mutate4ts
 
+## 3.2.2
+
+### Patch Changes
+
+- ff2ee36: Clamp host available memory to the cgroup limit before admitting workers, so a memory-limited container cannot oversubscribe the machine.
+- ff2ee36: Hash every regular input file into the coverage cache key so data fixtures cannot be missed, and read coverageDir line by line so commented-out values are ignored.
+- ff2ee36: Reclaim the shared cwd test lock when its owning process has died, so a killed run no longer leaves the hook tests waiting forever.
+- ff2ee36: Build coverage workers as copies of one measured sandbox so the cache key describes every worker tree. Abort sibling slices and kill active processes when gate acquisition fails, and pass the abort signal into mutant-worker acquisition.
+- ff2ee36: Reconcile the isolation, coverage and admission fixes with the relocated engine modules. Hash hidden tabular fixtures into the coverage key, parse coverageDir after comments, cancel sibling mutant workers on gate failure, and prove the cgroup clamp at the snapshot and gate boundaries.
+- ff2ee36: Remeasure the mutation baseline against the relocated engine files and record a margin for load-dependent timeout classification.
+
 ## 3.2.1
 
 ### Patch Changes
