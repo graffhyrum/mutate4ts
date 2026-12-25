@@ -5,6 +5,44 @@ import { testPositionals } from "../bun-args.ts";
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", ".mutate4ts-cache"]);
 const TEST_FILE = /(?:\.test|\.spec|_test|_spec)\.[cm]?[jt]sx?$/;
 
+export async function coverageDirectory(root: string) {
+  const bunfig = Bun.file(join(root, "bunfig.toml"));
+
+  if (!(await bunfig.exists())) return "coverage";
+
+  for (const line of (await bunfig.text()).split("\n")) {
+    const match = /^coverageDir\s*=\s*(.+)$/.exec(stripComment(line).trim());
+    const raw = match?.[1]?.trim();
+
+    if (raw === undefined || raw.length === 0) continue;
+
+    const quoted = /^(["'])(.*)\1$/.exec(raw);
+
+    return quoted?.[2] ?? raw;
+  }
+
+  return "coverage";
+}
+
+function stripComment(line: string) {
+  let quote = "";
+
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index];
+
+    if (quote !== "") {
+      if (char === quote) quote = "";
+
+      continue;
+    }
+
+    if (char === '"' || char === "'") quote = char;
+    else if (char === "#") return line.slice(0, index);
+  }
+
+  return line;
+}
+
 export async function discoverTestFiles(projectRoot: string, command: readonly string[]) {
   const positionals = testPositionals(command.slice(2));
 

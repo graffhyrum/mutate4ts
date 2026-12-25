@@ -153,6 +153,26 @@ describe("collectCoverage", () => {
     );
   });
 
+  test("a commented-out coverageDir does not hide the real one", async () => {
+    await writeCoveredProject(root, "cov");
+
+    await Bun.write(
+      join(root, "bunfig.toml"),
+      ["[test]", "coverage = true", "# coverageDir = other", 'coverageDir = "cov" # note', ""].join(
+        "\n",
+      ),
+    );
+
+    const index = await collectCoverage({
+      projectRoot: root,
+      command: ["bun", "test", "pick.test.ts"],
+      concurrency: 1,
+      noCache: true,
+    });
+
+    expect(index.coveringTests("src/pick.ts", [2])).toEqual(["pick.test.ts"]);
+  });
+
   test("two workers still attribute each covering test", async () => {
     await writeCoveredProject(root, "cov");
 

@@ -1,4 +1,9 @@
-type CgroupPaths = readonly [limit: string, current: string, v1Limit: string, v1Used: string];
+export type CgroupPaths = readonly [
+  limit: string,
+  current: string,
+  v1Limit: string,
+  v1Used: string,
+];
 
 const DEFAULT_PATHS: CgroupPaths = [
   "/sys/fs/cgroup/memory.max",

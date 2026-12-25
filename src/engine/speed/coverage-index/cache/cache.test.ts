@@ -83,6 +83,16 @@ describe("coverageKey", () => {
     expect(await coverageKey(root, command)).not.toBe(before);
   });
 
+  test("hidden tabular fixtures invalidate the key", async () => {
+    const before = await coverageKey(root, command);
+
+    mkdirSync(join(root, ".fixtures"), { recursive: true });
+
+    await Bun.write(join(root, ".fixtures", "data.tsv"), "a\tb\n");
+
+    expect(await coverageKey(root, command)).not.toBe(before);
+  });
+
   test("docs and agent artifacts do not invalidate the index", async () => {
     const before = await coverageKey(root, command);
 

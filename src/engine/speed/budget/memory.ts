@@ -1,5 +1,5 @@
 import { availableParallelism, freemem, totalmem } from "node:os";
-import { boundedAvailableKb, cgroupAvailableKb } from "./cgroup.ts";
+import { boundedAvailableKb, cgroupAvailableKb, type CgroupPaths } from "./cgroup.ts";
 
 export const RESERVE_KB = 2 * 1024 * 1024;
 
@@ -27,7 +27,7 @@ export class MemorySnapshot {
   }
 }
 
-export async function readMemorySnapshot() {
+export async function readMemorySnapshot(paths?: CgroupPaths) {
   const text = await readProc("/proc/meminfo");
 
   const match = /^MemAvailable:\s+(\d+) kB/m.exec(text);
@@ -35,7 +35,7 @@ export async function readMemorySnapshot() {
   const hostKb = match?.[1] === undefined ? Math.floor(freemem() / 1024) : Number(match[1]);
 
   return new MemorySnapshot(
-    boundedAvailableKb(hostKb, await cgroupAvailableKb()),
+    boundedAvailableKb(hostKb, await cgroupAvailableKb(paths)),
     totalMatch?.[1] === undefined ? Math.floor(totalmem() / 1024) : Number(totalMatch[1]),
     availableParallelism(),
   );

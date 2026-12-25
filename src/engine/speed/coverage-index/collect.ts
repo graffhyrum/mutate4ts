@@ -7,7 +7,7 @@ import { coverageArgv } from "../bun-args.ts";
 import { MemoryGate } from "../budget/budget.ts";
 import { createSandbox, type ProjectSandbox } from "../sandbox/sandbox.ts";
 import { coverageKey, loadCoverageCache, saveCoverageCache } from "./cache/cache.ts";
-import { discoverTestFiles } from "./discovery.ts";
+import { coverageDirectory, discoverTestFiles } from "./discovery.ts";
 import { CoverageIndex } from "./index/index.ts";
 import { parseLcov } from "./lcov/lcov.ts";
 
@@ -194,20 +194,6 @@ async function resolveRoot(path: string) {
   } catch {
     return path;
   }
-}
-
-async function coverageDirectory(root: string) {
-  const bunfig = Bun.file(join(root, "bunfig.toml"));
-
-  if (!(await bunfig.exists())) return "coverage";
-
-  const match = (await bunfig.text()).match(
-    /coverageDir\s*=\s*["']?([^"'\n#]+?)["']?\s*(?:#.*)?$/m,
-  );
-
-  const dir = match?.[1]?.trim();
-
-  return dir !== undefined && dir.length > 0 ? dir : "coverage";
 }
 
 function coverageFailed(exitCode: number, timedOut: boolean, output: string) {

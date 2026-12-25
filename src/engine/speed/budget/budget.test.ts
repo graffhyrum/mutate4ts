@@ -183,6 +183,30 @@ describe("readMemorySnapshot", () => {
     expect(value.totalKb()).toBeGreaterThanOrEqual(value.availableKb());
     expect(value.cpus()).toBeGreaterThan(0);
   });
+
+  test("an injected cgroup limit clamps the reported memory", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mutate4ts-cgroup-clamp-"));
+    const limit = join(dir, "limit");
+
+    try {
+      await Bun.write(limit, String(512 * 1024 * 1024));
+
+      expect((await readMemorySnapshot([limit, "", "", ""])).availableKb()).toBe(512 * 1024);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("MemoryGate admission", () => {
+  test("a low available-memory snapshot admits fewer workers", async () => {
+    const gate = new MemoryGate({
+      perWorkerKb: 256 * 1024,
+      snapshot: async () => new MemorySnapshot(512 * 1024, 1024 * 1024, 32),
+    });
+
+    expect(await gate.admit(32)).toBe(1);
+  });
 });
 
 describe("boundedAvailableKb", () => {
