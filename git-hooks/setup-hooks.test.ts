@@ -223,17 +223,67 @@ test("a lock whose owner dies while another caller waits is reclaimed", async ()
   }
 });
 
-test("a lock path whose parent is missing fails instead of waiting", async () => {
-  const missing = path.join(tmpdir(), "mutate4ts-lock-missing", "lock");
-  let failed = false;
+test("a lock path whose parent is missing still works", async () => {
+  const parent = path.join(tmpdir(), `mutate4ts-lock-missing-${process.pid}`);
+  const lockPath = path.join(parent, "lock");
 
   try {
-    await exclusive(async () => 1, missing);
-  } catch {
-    failed = true;
-  }
+    expect(await exclusive(async () => 1, lockPath)).toBe(1);
 
-  expect(failed).toBe(true);
+    expect(await Bun.file(lockPath).exists()).toBe(false);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+describe("lock mutual exclusion across processes", () => {
+  let intervals: { start: number; end: number }[];
+
+  beforeAll(async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-lock-procs-"));
+
+    const lockPath = path.join(dir, "lock");
+    const utils = path.join(import.meta.dir, "lock.test-utils.ts");
+
+    const script = [
+      `const { exclusive } = await import("${utils}");`,
+      "await exclusive(async () => {",
+      "  const start = Date.now();",
+      "  await Bun.sleep(150);",
+      "  await Bun.write(process.env.MARKER, JSON.stringify({ start, end: Date.now() }));",
+      "}, process.env.LOCK);",
+    ].join("\n");
+
+    const markers = [path.join(dir, "a.json"), path.join(dir, "b.json")];
+
+    try {
+      const procs = markers.map((marker) =>
+        Bun.spawn(["bun", "-e", script], {
+          env: { ...process.env, LOCK: lockPath, MARKER: marker },
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
+
+      await Promise.all(procs.map((proc) => proc.exited));
+
+      intervals = await Promise.all(
+        markers.map(async (marker) => JSON.parse(await Bun.file(marker).text())),
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("two processes never hold the lock together", () => {
+    const [first, second] = intervals;
+
+    expect(first).toBeDefined();
+
+    expect(second).toBeDefined();
+
+    expect(first.end <= second.start || second.end <= first.start).toBe(true);
+  });
 });
 
 test("hook entrypoints invoke the bun scripts", async () => {
