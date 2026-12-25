@@ -28,6 +28,24 @@ describe("collectCoverage", () => {
     expect(index.coveringTests("src/pick.ts", [2])).toEqual(["pick.test.ts"]);
   });
 
+  test("dotted TOML coverage settings still map covering tests", async () => {
+    await writeCoveredProject(root, null);
+
+    await Bun.write(
+      join(root, "bunfig.toml"),
+      ["test.coverage = true", 'test.coverageDir = "cov"', ""].join("\n"),
+    );
+
+    const index = await collectCoverage({
+      projectRoot: root,
+      command: ["bun", "test", "pick.test.ts"],
+      concurrency: 1,
+      noCache: true,
+    });
+
+    expect(index.coveringTests("src/pick.ts", [2])).toEqual(["pick.test.ts"]);
+  });
+
   test("a missing bunfig still maps covering tests from the default coverage dir", async () => {
     await writeCoveredProject(root, null);
 

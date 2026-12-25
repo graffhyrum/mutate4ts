@@ -194,12 +194,18 @@ describe("readMemorySnapshot", () => {
 
       await Bun.write(current, "0");
 
-      expect((await readMemorySnapshot([{ version: "v2", limit, current }])).availableKb()).toBe(
-        512 * 1024,
-      );
+      expect(
+        (
+          await readMemorySnapshot([{ version: "v2", limit, current }], 2 * 1024 * 1024)
+        ).availableKb(),
+      ).toBe(512 * 1024);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("a supplied host-memory value is used without a cgroup limit", async () => {
+    expect((await readMemorySnapshot([], 0)).availableKb()).toBe(0);
   });
 });
 
@@ -399,6 +405,34 @@ describe("cgroupAvailableKb", () => {
           await defaultCgroupPaths({ membershipPath: membership, mountInfoPath: mountInfo }),
         ),
       ).toBe(68 * 1024);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a namespace-ancestor mount uses its visible root limit", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mutate4ts-cgroup-ancestor-mount-"));
+    const mount = join(dir, "cgroup");
+    const membership = join(dir, "membership");
+    const mountInfo = join(dir, "mountinfo");
+    const mib = 1024 * 1024;
+
+    try {
+      mkdirSync(mount, { recursive: true });
+
+      await Bun.write(membership, "0::/tenant/run\n");
+
+      await Bun.write(mountInfo, `36 25 0:32 /.. ${mount} rw - cgroup2 cgroup rw\n`);
+
+      await Bun.write(join(mount, "memory.max"), String(1024 * mib));
+
+      await Bun.write(join(mount, "memory.current"), String(768 * mib));
+
+      expect(
+        await cgroupAvailableKb(
+          await defaultCgroupPaths({ membershipPath: membership, mountInfoPath: mountInfo }),
+        ),
+      ).toBe(256 * 1024);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

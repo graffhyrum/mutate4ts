@@ -150,6 +150,8 @@ async function runSlot(
     opts.gate?.release();
   }
 
+  if (opts.signal?.aborted) return;
+
   const stored = result.toStored();
 
   if (stored !== null) cache.remember(plan.key, stored);

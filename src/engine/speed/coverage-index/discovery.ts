@@ -10,9 +10,26 @@ export async function coverageDirectory(root: string) {
 
   if (!(await bunfig.exists())) return "coverage";
 
+  let section = "";
+
   for (const line of (await bunfig.text()).split("\n")) {
-    const match = /^coverageDir\s*=\s*(.+)$/.exec(stripComment(line).trim());
-    const raw = match?.[1]?.trim();
+    const setting = stripComment(line).trim();
+
+    if (setting.startsWith("[") && setting.endsWith("]")) {
+      section = setting.slice(1, -1).trim();
+
+      continue;
+    }
+
+    const dotted = /^test\.coverageDir\s*=\s*(.+)$/.exec(setting);
+    const local = /^coverageDir\s*=\s*(.+)$/.exec(setting);
+
+    const raw =
+      section === "test"
+        ? local?.[1]?.trim()
+        : section === ""
+          ? (dotted?.[1] ?? local?.[1])?.trim()
+          : undefined;
 
     if (raw === undefined || raw.length === 0) continue;
 

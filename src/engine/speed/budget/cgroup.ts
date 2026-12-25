@@ -8,7 +8,12 @@ export type CgroupPaths = readonly CgroupPath[];
 
 type Membership = { version: CgroupPath["version"]; path: string };
 
-type Mount = { version: CgroupPath["version"]; root: string; point: string };
+type Mount = {
+  version: CgroupPath["version"];
+  root: string;
+  point: string;
+  visibleAncestor: boolean;
+};
 
 export function boundedAvailableKb(hostKb: number, cgroupKb: number | null) {
   if (cgroupKb === null) return hostKb;
@@ -89,16 +94,18 @@ function parseMounts(text: string) {
 
     if (fields === undefined || details === undefined) continue;
 
-    const root = normalizeCgroupPath(decodeMountPath(fields[3] ?? ""));
+    const rawRoot = decodeMountPath(fields[3] ?? "");
+    const visibleAncestor = rawRoot === "/..";
+    const root = visibleAncestor ? "/" : normalizeCgroupPath(rawRoot);
     const point = normalizeCgroupPath(decodeMountPath(fields[4] ?? ""));
     const filesystem = details[0];
     const superOptions = details[2]?.split(",") ?? [];
 
     if (root === null || point === null) continue;
 
-    if (filesystem === "cgroup2") mounts.push({ version: "v2", root, point });
+    if (filesystem === "cgroup2") mounts.push({ version: "v2", root, point, visibleAncestor });
     else if (filesystem === "cgroup" && superOptions.includes("memory")) {
-      mounts.push({ version: "v1", root, point });
+      mounts.push({ version: "v1", root, point, visibleAncestor });
     }
   }
 
@@ -106,14 +113,24 @@ function parseMounts(text: string) {
 }
 
 function mountedPaths(membership: Membership, mount: Mount) {
-  const relativeGroup = relativeCgroupPath(membership.path, mount.root);
-
-  if (relativeGroup === null) return [];
-
   const [limitName, currentName] =
     membership.version === "v2"
       ? ["memory.max", "memory.current"]
       : ["memory.limit_in_bytes", "memory.usage_in_bytes"];
+
+  if (mount.visibleAncestor) {
+    return [
+      {
+        version: membership.version,
+        limit: join(mount.point, limitName),
+        current: join(mount.point, currentName),
+      },
+    ];
+  }
+
+  const relativeGroup = relativeCgroupPath(membership.path, mount.root);
+
+  if (relativeGroup === null) return [];
 
   return ancestorDirs(relativeGroup).map((dir) => {
     const group = join(mount.point, dir);

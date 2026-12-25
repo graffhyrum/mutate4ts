@@ -205,6 +205,34 @@ test("an empty lock from a killed process is reclaimed", async () => {
   }
 });
 
+test("an abandoned reclaim claim is reclaimed", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-lock-reclaim-"));
+
+  const lockPath = path.join(dir, "lock");
+  const reclaimPath = `${lockPath}.reclaim`;
+
+  try {
+    await Bun.write(lockPath, "99999999");
+
+    await Bun.write(reclaimPath, "99999999");
+
+    const waiting = exclusive(async () => "ran", lockPath);
+
+    const acquiredBeforeCleanup = await Promise.race([
+      waiting.then(() => true),
+      Bun.sleep(100).then(() => false),
+    ]);
+
+    if (!acquiredBeforeCleanup) await rm(reclaimPath, { force: true });
+
+    expect(await waiting).toBe("ran");
+
+    expect(acquiredBeforeCleanup).toBe(true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("a lock whose owner dies while another caller waits is reclaimed", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "mutate4ts-lock-crash-"));
 

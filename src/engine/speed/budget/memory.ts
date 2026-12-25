@@ -27,12 +27,14 @@ export class MemorySnapshot {
   }
 }
 
-export async function readMemorySnapshot(paths?: CgroupPaths) {
+export async function readMemorySnapshot(paths?: CgroupPaths, hostAvailableKb?: number) {
   const text = await readProc("/proc/meminfo");
 
   const match = /^MemAvailable:\s+(\d+) kB/m.exec(text);
   const totalMatch = /^MemTotal:\s+(\d+) kB/m.exec(text);
-  const hostKb = match?.[1] === undefined ? Math.floor(freemem() / 1024) : Number(match[1]);
+
+  const hostKb =
+    hostAvailableKb ?? (match?.[1] === undefined ? Math.floor(freemem() / 1024) : Number(match[1]));
 
   return new MemorySnapshot(
     boundedAvailableKb(hostKb, await cgroupAvailableKb(paths)),

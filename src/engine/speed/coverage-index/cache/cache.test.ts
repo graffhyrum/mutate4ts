@@ -157,6 +157,30 @@ describe("coverageKey", () => {
 
     expect(await coverageKey(root, command)).not.toBe(before);
   });
+
+  test("a root coverage report does not invalidate the key", async () => {
+    await Bun.write(join(root, "bunfig.toml"), ["[test]", 'coverageDir = "."', ""].join("\n"));
+
+    const before = await coverageKey(root, command);
+
+    await Bun.write(join(root, "lcov.info"), "generated\n");
+
+    expect(await coverageKey(root, command)).toBe(before);
+  });
+
+  test("a source file beside coverage output still invalidates the key", async () => {
+    await Bun.write(join(root, "bunfig.toml"), ["[test]", 'coverageDir = "src"', ""].join("\n"));
+
+    const before = await coverageKey(root, command);
+
+    await Bun.write(join(root, "src", "lcov.info"), "generated\n");
+
+    expect(await coverageKey(root, command)).toBe(before);
+
+    await Bun.write(join(root, "src", "a.ts"), "export const a = 2;\n");
+
+    expect(await coverageKey(root, command)).not.toBe(before);
+  });
 });
 
 describe("coverage cache", () => {

@@ -108,15 +108,15 @@ export async function coverageKey(projectRoot: string, command: readonly string[
   const outputDir = await coverageDirectory(projectRoot);
 
   const absoluteOutputDir = isAbsolute(outputDir) ? outputDir : resolve(projectRoot, outputDir);
-  const relativeOutputDir = relative(projectRoot, absoluteOutputDir);
-  const outputRoots = ["coverage"];
+  const relativeOutputFile = relative(projectRoot, join(absoluteOutputDir, "lcov.info"));
+  const generatedReports = new Set(["coverage/lcov.info"]);
 
   if (
-    relativeOutputDir !== "" &&
-    relativeOutputDir !== ".." &&
-    !relativeOutputDir.startsWith(`..${sep}`)
+    relativeOutputFile !== "" &&
+    relativeOutputFile !== ".." &&
+    !relativeOutputFile.startsWith(`..${sep}`)
   ) {
-    outputRoots.push(relativeOutputDir);
+    generatedReports.add(relativeOutputFile);
   }
 
   const files: string[] = [];
@@ -127,7 +127,7 @@ export async function coverageKey(projectRoot: string, command: readonly string[
 
     if (segments.some((part) => SKIP_DIRS.has(part))) continue;
 
-    if (outputRoots.some((root) => rel === root || rel.startsWith(`${root}${sep}`))) continue;
+    if (generatedReports.has(rel)) continue;
 
     const isEnvFile = name === ".env" || name.startsWith(".env.");
 

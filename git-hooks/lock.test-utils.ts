@@ -29,19 +29,27 @@ async function acquire(lockPath: string) {
 }
 
 async function reclaimStale(lockPath: string, reclaimPath: string) {
-  if (!(await tryLink(reclaimPath, String(process.pid)))) return;
+  const reclaimOwner = `${process.pid}:${randomUUID()}`;
+
+  if (!(await tryLink(reclaimPath, reclaimOwner))) {
+    const owner = await readOwner(reclaimPath);
+
+    if (isStale(owner)) await release(reclaimPath, owner);
+
+    return;
+  }
 
   try {
     if (isStale(await readOwner(lockPath))) await rm(lockPath, { force: true });
   } finally {
-    await rm(reclaimPath, { force: true });
+    await release(reclaimPath, reclaimOwner);
   }
 }
 
-async function release(lockPath: string) {
+async function release(lockPath: string, expectedOwner = String(process.pid)) {
   const owner = await readOwner(lockPath);
 
-  if (owner === String(process.pid)) await rm(lockPath, { force: true });
+  if (owner === expectedOwner) await rm(lockPath, { force: true });
 }
 
 async function tryLink(lockPath: string, content: string) {
@@ -73,7 +81,7 @@ async function readOwner(lockPath: string) {
 }
 
 function isStale(owner: string) {
-  const pid = Number(owner);
+  const pid = Number(owner.split(":")[0]);
 
   if (!Number.isInteger(pid) || pid <= 0) return true;
 
