@@ -11,7 +11,7 @@ import { registerMutationInterrupt } from "./interrupt.ts";
 import { runScanMode } from "./scan-mode.ts";
 import { main } from "../../index.ts";
 import { parsedCli, type ParsedCli } from "../options/options.ts";
-import { scanFile } from "../../engine/run/scan.ts";
+import { scanFile } from "../../engine/run/scan/scan.ts";
 
 describe("cli-run entrypoints", () => {
   test("runScanMode prints sites for one file", async () => {

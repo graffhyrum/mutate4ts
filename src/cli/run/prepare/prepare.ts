@@ -1,9 +1,10 @@
 import { Effect } from "effect";
-import type { ParsedCli } from "../options/options.ts";
-import { BaselineFailedError, runBaseline, SpawnError } from "../../engine/io/baseline.ts";
-import type { MemoryGate } from "../../engine/speed/budget/budget.ts";
-import { collectCoverage, isBunTestCommand } from "../../engine/speed/coverage-index/collect.ts";
-import type { CoverageIndex } from "../../engine/speed/coverage-index/index.ts";
+import type { ParsedCli } from "../../options/options.ts";
+import { BaselineFailedError, runBaseline, SpawnError } from "../../../engine/io/baseline.ts";
+import type { MemoryGate } from "../../../engine/speed/budget/budget.ts";
+import { isBunTestCommand } from "../../../engine/speed/bun-args.ts";
+import { collectCoverage } from "../../../engine/speed/coverage-index/collect.ts";
+import type { CoverageIndex } from "../../../engine/speed/coverage-index/index/index.ts";
 
 export type PreparedRun = readonly [
   baselineDurationMs: number,

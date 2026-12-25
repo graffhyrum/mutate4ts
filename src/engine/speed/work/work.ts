@@ -1,11 +1,11 @@
 import { mkdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { MutationSite } from "../../mutations/registry.ts";
-import { FileError, RestoreError } from "../io/file-ops.ts";
-import { computeTimeoutMs } from "../run/timeout.ts";
-import { selectedTestCommand } from "./bun-args.ts";
-import { hashContent, mutantKey } from "./cache/hash.ts";
-import type { CoverageIndex } from "./coverage-index/index.ts";
+import type { MutationSite } from "../../../mutations/registry.ts";
+import { FileError, RestoreError } from "../../io/file-ops.ts";
+import { computeTimeoutMs } from "../../run/timeout.ts";
+import { selectedTestCommand } from "../bun-args.ts";
+import { hashContent, mutantKey } from "../cache/hash.ts";
+import type { CoverageIndex } from "../coverage-index/index/index.ts";
 
 export type PlanInput = {
   readonly root: string;

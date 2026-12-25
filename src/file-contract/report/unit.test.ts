@@ -2,13 +2,13 @@ import { test, expect, describe } from "bun:test";
 import { discoverFullScanKeys } from "../paths/discovery.ts";
 import { hasExplicitListExtension, isExcludedFromDiscovery } from "../paths/extensions.ts";
 import { buildQualityReport, baselineWouldFail } from "./quality-report.ts";
-import { buildScopedKeys, resolveSelectionMode } from "../selection.ts";
 import { formatQualityReportJson } from "./quality-report.ts";
 import { reportExitCode, reportOk } from "./quality.ts";
 
 describe("file-contract units", () => {
   test("extension helpers", () => {
     expect(hasExplicitListExtension("a.ts")).toBe(true);
+    expect(hasExplicitListExtension("a.tsx")).toBe(true);
     expect(hasExplicitListExtension("a.js")).toBe(false);
     expect(isExcludedFromDiscovery("src/a.test.ts")).toBe(true);
     expect(isExcludedFromDiscovery("src/a.ts")).toBe(false);
@@ -16,35 +16,6 @@ describe("file-contract units", () => {
     expect(isExcludedFromDiscovery("src/node_modules/a.ts")).toBe(true);
     expect(isExcludedFromDiscovery("dist/index.ts")).toBe(true);
     expect(isExcludedFromDiscovery("coverage/lcov.ts")).toBe(true);
-  });
-
-  test("selection mode resolution", () => {
-    expect(
-      resolveSelectionMode({
-        filesFlags: [],
-        filesFromPresent: false,
-        filesFromEmpty: false,
-        legacySourcePresent: false,
-      }),
-    ).toBe("full");
-
-    expect(
-      resolveSelectionMode({
-        filesFlags: [],
-        filesFromPresent: true,
-        filesFromEmpty: true,
-        legacySourcePresent: false,
-      }),
-    ).toBe("full");
-
-    expect(
-      resolveSelectionMode({
-        filesFlags: ["a.ts"],
-        filesFromPresent: false,
-        filesFromEmpty: false,
-        legacySourcePresent: false,
-      }),
-    ).toBe("scoped");
   });
 
   test("quality report baseline gating", () => {
@@ -99,24 +70,6 @@ describe("file-contract units", () => {
     );
 
     expect(reportExitCode(failAndError)).toBe(3);
-  });
-
-  test("buildScopedKeys skips bad extension and missing paths", async () => {
-    const dir = await createDiscoveryFixture();
-
-    const cwd = process.cwd();
-
-    try {
-      process.chdir(dir);
-
-      const keys = await buildScopedKeys(["src/ok.ts", "src/ok.js", "src/missing.ts"]);
-
-      expect(keys).toEqual(["src/ok.ts"]);
-    } finally {
-      process.chdir(cwd);
-
-      await Bun.$`rm -rf ${dir}`;
-    }
   });
 
   test("discoverFullScanKeys excludes test and declaration files", async () => {

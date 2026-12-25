@@ -28,5 +28,9 @@ export function mutantKey(input: {
 }
 
 export function hashContent(text: string) {
-  return new Bun.CryptoHasher("sha256").update(text).digest("hex");
+  return hashBytes(new TextEncoder().encode(text));
+}
+
+export function hashBytes(bytes: Uint8Array) {
+  return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }

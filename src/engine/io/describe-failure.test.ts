@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { describeFailure } from "./describe-failure.ts";
 import { RestoreError } from "./file-ops.ts";
-import { ScanError } from "../run/scan.ts";
+import { ScanError } from "../run/scan/scan.ts";
 import { SpawnError } from "./baseline.ts";
 
 test("a ScanError names the path and the cause", () => {

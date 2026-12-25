@@ -1,9 +1,9 @@
 import { lstat, mkdir, readdir, rename } from "node:fs/promises";
 import { basename, extname, join, sep } from "node:path";
 import { type } from "arktype";
-import { cacheDirectory } from "../cache/cache.ts";
-import { hashContent } from "../cache/hash.ts";
-import { CoverageIndex, CoverageSnapshot } from "./index.ts";
+import { cacheDirectory } from "../../cache/cache.ts";
+import { hashBytes, hashContent } from "../../cache/hash.ts";
+import { CoverageIndex, CoverageSnapshot } from "../index/index.ts";
 
 const VERSION = 1;
 
@@ -28,8 +28,6 @@ const IGNORE_EXTENSIONS = new Set([
   ".webp",
   ".ico",
   ".pdf",
-  ".tsv",
-  ".log",
 ]);
 
 const GENERATED_FILES = new Set([".vet-metrics.jsonl", ".DS_Store"]);
@@ -135,10 +133,6 @@ export async function coverageKey(projectRoot: string, command: readonly string[
 
 function isNonNullPart(part: string | null): part is string {
   return part !== null;
-}
-
-function hashBytes(bytes: Uint8Array) {
-  return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }
 
 async function isRegularFile(path: string) {

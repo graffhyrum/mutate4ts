@@ -11,11 +11,11 @@
       },
       "devDependencies": {
         "@changesets/cli": "^3.2.0",
-        "@graffhyrum/crap4ts": "^2.2.1",
-        "@graffhyrum/deslop-please-ts": "^1.0.0",
-        "@graffhyrum/file-selector": "^1.0.0",
-        "@graffhyrum/rule-validator": "^2.1.0",
-        "@graffhyrum/stepdown-rule": "^1.1.0",
+        "@graffhyrum/crap4ts": "^2.2.2",
+        "@graffhyrum/deslop-please-ts": "^1.2.1",
+        "@graffhyrum/file-selector": "^1.0.1",
+        "@graffhyrum/rule-validator": "^2.2.1",
+        "@graffhyrum/stepdown-rule": "^1.1.1",
         "@interfere/landmines": "^0.4.0",
         "@types/bun": "^1.4.5",
         "oxlint": "^1.98.0",
@@ -85,15 +85,15 @@
 
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@1.2.2", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-c95qOXkHdydNKhscBTebqEC1CVAZpyqOfVfBzQ1qgzyl3gfeldUjIggDbIZgDKsHLgnsM+igH7TJ/eAasaVuMA=="],
 
-    "@graffhyrum/crap4ts": ["@graffhyrum/crap4ts@2.2.1", "", { "dependencies": { "arktype": "^2.2.3", "typescript": "^6.0.3" }, "bin": { "crap4ts": "src/index.ts" } }, "sha512-TRtMYoUSQKikNOso/xyXmOyLRMRrIJMJhtso9/YW+J3ZTLPnokJmas6rowm/WRIxLD8hni8Z2mM6gsa2Q3nqrQ=="],
+    "@graffhyrum/crap4ts": ["@graffhyrum/crap4ts@2.2.2", "", { "dependencies": { "arktype": "^2.2.3", "typescript": "^6.0.3" }, "bin": { "crap4ts": "src/index.ts" } }, "sha512-cHBOUMQkWEuvreYg0lNTdynl/cy63YcfEFeWCdXCwR8Y4CnbPUQMgEEy1QT1mMM21LGiWl783tSs9GmXbbYYbA=="],
 
-    "@graffhyrum/deslop-please-ts": ["@graffhyrum/deslop-please-ts@1.0.0", "", { "dependencies": { "@arkenv/core": "^1.0.0-rc.4", "arktype": "^2.2.10", "typescript": "^6.0.2" }, "bin": { "deslop-please-ts": "bin/deslop.ts" } }, "sha512-Cyd5KkYwQIhJNPOFWwsJGBSed9YdJ7ZOmZLm6SZU333jirnJavXjkwHJyFA+0MJjHfZyHaTEa3U/4P0UlNkk+Q=="],
+    "@graffhyrum/deslop-please-ts": ["@graffhyrum/deslop-please-ts@1.2.1", "", { "dependencies": { "@arkenv/core": "^1.0.0-rc.4", "arktype": "^2.2.10", "typescript": "^6.0.3" }, "bin": { "deslop-please-ts": "bin/deslop.ts" } }, "sha512-r/G6AvnFEQ8dg8F+L6Hf9gkZwhSROecfEFE3MgpXXNMcppCpEjtrEZmKYAhNuLK1atBvu7WbfJBw/vuoL+BuBA=="],
 
-    "@graffhyrum/file-selector": ["@graffhyrum/file-selector@1.0.0", "", { "bin": { "file-selector": "src/cli.ts" } }, "sha512-vK4s6dIAI/UuntFa9Pqf4nNyt8A7cSBfLLBQ7M6I97Z6MiCno3AD3b6OTR+LZtCB9NWhyNdoCW6PdGmfu5QN9g=="],
+    "@graffhyrum/file-selector": ["@graffhyrum/file-selector@1.0.1", "", { "bin": { "file-selector": "src/cli.ts" } }, "sha512-83c7S2YBgGNPbFpOxhZefUeXUkqt8okrUiixQ/6PzslTWRwg/5ouoL673NPVA6M+T85Nb6pyw4ekP81GdLFUKA=="],
 
-    "@graffhyrum/rule-validator": ["@graffhyrum/rule-validator@2.1.0", "", {}, "sha512-e53cORH9oWHU0zWJ2B/tNpCM8YtO1gVh5B3NOJkGDQpx4p2bZPLfaGiHjGmMicCbVcAw/a5F6LfjMdHDfOwKgA=="],
+    "@graffhyrum/rule-validator": ["@graffhyrum/rule-validator@2.2.1", "", {}, "sha512-WK7BkEl7D148o6ClOiFmKY6dg5d3dbVLBmk3myjHwUGzD83VZH2VRKwx415U7i5xYoZgdj429wYh8U6KU5kVtQ=="],
 
-    "@graffhyrum/stepdown-rule": ["@graffhyrum/stepdown-rule@1.1.0", "", { "dependencies": { "arktype": "^2.2.10", "commander": "^15.1.0", "glob": "^14.0.7", "minimatch": "^11.0.10", "picocolors": "^1.1.1", "typescript": "^6.0.3" }, "bin": { "stepdown-rule": "src/cli.ts" } }, "sha512-k2TBXGTF3Z+vFZ2LfVS7dbFaMB9iT4H2/j/KkzaqIn13rZ8ev6bHHeUe5ljla0vuahqDe/wDYA6b3Tt/gVmDLw=="],
+    "@graffhyrum/stepdown-rule": ["@graffhyrum/stepdown-rule@1.1.1", "", { "dependencies": { "arktype": "^2.2.10", "commander": "^15.1.0", "glob": "^14.0.7", "minimatch": "^11.0.10", "picocolors": "^1.1.1", "typescript": "^6.0.3" }, "bin": { "stepdown-rule": "src/cli.ts" } }, "sha512-oWCZIexGV29IOlOF0a7jYjIVv8X1EyYuQw3rjkcotpqMT+x4GqxbFFmw3tyNAdZxqkgkIhWUU01ldOaSekwjPw=="],
 
     "@interfere/landmines": ["@interfere/landmines@0.4.0", "", { "dependencies": { "@babel/parser": "8.0.4", "@babel/types": "8.0.4", "@oxlint/plugins": "1.81.0", "jsonc-parser": "3.3.1", "oxc-resolver": "11.24.2", "zod": "4.6.6" }, "peerDependencies": { "oxlint": ">=1.81.0" } }, "sha512-/ylJn+5umWpQvnDJYtYQRq4ul1p3LevAf02r74tx0VBYJky61AQvfAjST6HVNXVWrMLg+PIKvg+fm0946GqfHg=="],
 

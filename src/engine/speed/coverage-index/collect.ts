@@ -5,20 +5,15 @@ import { killActiveProcesses } from "../../run/timeout.ts";
 import { runTest } from "../../run/runner.ts";
 import { coverageArgv } from "../bun-args.ts";
 import { MemoryGate } from "../budget/budget.ts";
-import { createSandbox, type ProjectSandbox } from "../sandbox.ts";
-import { coverageKey, loadCoverageCache, saveCoverageCache } from "./cache.ts";
-import {
-  addHit,
-  coverageDirectory,
-  coverageFailed,
-  discoverTestFiles,
-  freezeHits,
-  splitRoundRobin,
-} from "./discovery.ts";
-import { CoverageIndex } from "./index.ts";
-import { parseLcov } from "./lcov.ts";
+import { createSandbox, type ProjectSandbox } from "../sandbox/sandbox.ts";
+import { coverageKey, loadCoverageCache, saveCoverageCache } from "./cache/cache.ts";
+import { discoverTestFiles } from "./discovery.ts";
+import { CoverageIndex } from "./index/index.ts";
+import { parseLcov } from "./lcov/lcov.ts";
 
 const COVERAGE_TIMEOUT_MS = 180_000;
+const ESCAPE = "\u001b";
+const ANSI_COLOR = new RegExp(`${ESCAPE}\\[[0-9;]*m`, "g");
 
 export async function collectCoverage(input: {
   readonly projectRoot: string;
@@ -69,14 +64,6 @@ export async function collectCoverage(input: {
   } finally {
     await Promise.all(boxes.map((box) => box.remove()));
   }
-}
-
-export function isBunTestCommand(command: readonly string[]) {
-  const bin = command[0] ?? "";
-  const slash = Math.max(bin.lastIndexOf("/"), bin.lastIndexOf("\\"));
-  const name = slash === -1 ? bin : bin.slice(slash + 1);
-
-  return name === "bun" && command[1] === "test";
 }
 
 async function runCoverage(
@@ -207,4 +194,94 @@ async function resolveRoot(path: string) {
   } catch {
     return path;
   }
+}
+
+async function coverageDirectory(root: string) {
+  const bunfig = Bun.file(join(root, "bunfig.toml"));
+
+  if (!(await bunfig.exists())) return "coverage";
+
+  const match = (await bunfig.text()).match(
+    /coverageDir\s*=\s*["']?([^"'\n#]+?)["']?\s*(?:#.*)?$/m,
+  );
+
+  const dir = match?.[1]?.trim();
+
+  return dir !== undefined && dir.length > 0 ? dir : "coverage";
+}
+
+function coverageFailed(exitCode: number, timedOut: boolean, output: string) {
+  if (timedOut || exitCode === 0) return timedOut;
+
+  return failureCount(output) !== 0;
+}
+
+function splitRoundRobin(files: readonly string[], workers: number) {
+  const slices: string[][] = [];
+
+  for (let i = 0; i < workers; i++) slices.push([]);
+
+  for (let index = 0; index < files.length; index++) {
+    const file = files[index];
+    const slice = slices[index % workers];
+
+    if (file === undefined || slice === undefined) continue;
+
+    slice.push(file);
+  }
+
+  return slices;
+}
+
+function addHit(
+  hits: Map<string, Map<number, Set<string>>>,
+  source: string,
+  lines: ReadonlySet<number>,
+  testFile: string,
+) {
+  let byLine = hits.get(source);
+
+  if (byLine === undefined) {
+    byLine = new Map();
+
+    hits.set(source, byLine);
+  }
+
+  for (const line of lines) {
+    let tests = byLine.get(line);
+
+    if (tests === undefined) {
+      tests = new Set();
+
+      byLine.set(line, tests);
+    }
+
+    tests.add(testFile);
+  }
+}
+
+function freezeHits(hits: Map<string, Map<number, Set<string>>>) {
+  const frozen = new Map<string, Map<number, readonly string[]>>();
+
+  for (const [file, lines] of hits) {
+    const byLine = new Map<number, readonly string[]>();
+
+    for (const [line, tests] of lines) byLine.set(line, [...tests].sort());
+
+    frozen.set(file, byLine);
+  }
+
+  return frozen;
+}
+
+function failureCount(output: string) {
+  const plain = output.replace(ANSI_COLOR, "");
+  const matches = [...plain.matchAll(/^\s*(\d+)\s+fail\s*$/gm)];
+  const raw = matches.at(-1)?.[1];
+
+  if (raw === undefined) return null;
+
+  const count = Number(raw);
+
+  return Number.isNaN(count) ? null : count;
 }

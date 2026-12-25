@@ -2,7 +2,7 @@ import { test, expect, describe } from "bun:test";
 import { countSurvivors, createAggregatedRun, mergeResults, recordFileResults } from "./count.ts";
 import { hasMutationError } from "./count.ts";
 import { mutationToolExitCode } from "./exit-code.ts";
-import { mutationResult, type MutationOutcome } from "./result.ts";
+import { fromStored, mutationResult, type MutationOutcome } from "./result.ts";
 import { mutationSpan } from "../ast/span.ts";
 import { mutationSite } from "../../mutations/types.ts";
 
@@ -109,5 +109,28 @@ describe("mutationResult", () => {
     expect(killed.outcome).toEqual({ status: "killed", exitCode: 1 });
     expect(killed.durationMs).toBe(1);
     expect(killed.testOutput).toBe("");
+  });
+});
+
+describe("fromStored", () => {
+  test("a killed result keeps its exit code", () => {
+    expect(fromStored(site, { status: "killed", exitCode: 7 }).outcome).toEqual({
+      status: "killed",
+      exitCode: 7,
+    });
+  });
+
+  test("a timeout result keeps its timeout", () => {
+    expect(fromStored(site, { status: "timeout", timeoutMs: 100 }).outcome).toEqual({
+      status: "timeout",
+      timeoutMs: 100,
+    });
+  });
+
+  test("an error result keeps its message", () => {
+    expect(fromStored(site, { status: "error", message: "boom" }).outcome).toEqual({
+      status: "error",
+      message: "boom",
+    });
   });
 });

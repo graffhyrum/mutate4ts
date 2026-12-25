@@ -1,6 +1,6 @@
 import { Effect, Exit } from "effect";
 import type { ParsedCli } from "../options/options.ts";
-import { scanFile } from "../../engine/run/scan.ts";
+import { scanFile } from "../../engine/run/scan/scan.ts";
 import { fatalOutcome } from "../../engine/score/exit-code.ts";
 import type { MutationSite } from "../../mutations/registry.ts";
 

@@ -4,7 +4,6 @@ import { GateEvent } from "./event.ts";
 import { GateOutcome } from "./outcome.ts";
 import { validateStepGraph, type GateStep } from "./gate-plan.ts";
 import { FailedStep, StepReport, StepSummary } from "./step-result.ts";
-import { toFailedStep, toStepReport } from "./converters.ts";
 
 export type RunGateOptions = {
   readonly signal?: AbortSignal;
@@ -219,11 +218,11 @@ async function runSingleStep(step: GateStep, signal: AbortSignal, nowNs: () => n
 }
 
 function recordStepResult(ctx: PhaseContext, result: StepReport | FailedStep) {
-  const report = toStepReport(result);
+  const report = new StepReport(result.id, result.label, result.status, result.durationMs);
 
   ctx.reportsById.set(result.id, report);
 
-  const failure = toFailedStep(result);
+  const failure = result instanceof FailedStep ? result : undefined;
 
   if (failure !== undefined) ctx.failures.push(failure);
 

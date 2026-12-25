@@ -1,8 +1,8 @@
 import { Data, Effect } from "effect";
-import { parseSourceFile } from "../ast/traverse.ts";
-import { causeMessage } from "../io/cause-message.ts";
-import { findAllMutations } from "../../mutations/registry.ts";
-import type { MutationSite } from "../../mutations/registry.ts";
+import { parseSourceFile } from "../../ast/traverse.ts";
+import { causeMessage } from "../../io/cause-message.ts";
+import { findAllMutations } from "../../../mutations/registry.ts";
+import type { MutationSite } from "../../../mutations/registry.ts";
 
 class ScanError extends Data.TaggedError("ScanError")<{ path: string; cause: unknown }> {
   get message() {

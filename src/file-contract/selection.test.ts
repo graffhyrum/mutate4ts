@@ -2,12 +2,15 @@ import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveFileSelection } from "./targeting.ts";
-import { parsedCli } from "./options/options.ts";
+import { selectTargetFiles } from "./selection.ts";
 
-const baseOpts = parsedCli;
+const noTargets = {
+  filesFlags: [] as string[],
+  filesFrom: undefined as string | undefined,
+  legacySourceFile: undefined as string | undefined,
+};
 
-describe("resolveFileSelection", () => {
+describe("selectTargetFiles", () => {
   let dir: string;
 
   beforeAll(async () => {
@@ -30,7 +33,7 @@ describe("resolveFileSelection", () => {
     process.chdir(dir);
 
     try {
-      const sel = await resolveFileSelection(baseOpts({ filesFlags: ["src/a.ts"] }));
+      const sel = await selectTargetFiles({ ...noTargets, filesFlags: ["src/a.ts"] });
 
       expect(sel.mode).toBe("scoped");
       expect(sel.targetKeys).toEqual(["src/a.ts"]);
@@ -45,10 +48,9 @@ describe("resolveFileSelection", () => {
     process.chdir(dir);
 
     try {
-      const sel = await resolveFileSelection(baseOpts());
+      const sel = await selectTargetFiles(noTargets);
 
       expect(sel.mode).toBe("full");
-      expect(sel.legacySourcePresent).toBe(false);
       expect(sel.targetKeys).toContain("src/a.ts");
     } finally {
       process.chdir(cwd);
@@ -61,11 +63,9 @@ describe("resolveFileSelection", () => {
     process.chdir(dir);
 
     try {
-      const sel = await resolveFileSelection(
-        baseOpts({ filesFlags: [], legacySourceFile: "src/a.ts" }),
-      );
+      const sel = await selectTargetFiles({ ...noTargets, legacySourceFile: "src/a.ts" });
 
-      expect(sel.legacySourcePresent).toBe(true);
+      expect(sel.mode).toBe("scoped");
       expect(sel.targetKeys).toEqual(["src/a.ts"]);
     } finally {
       process.chdir(cwd);
@@ -80,7 +80,7 @@ describe("resolveFileSelection", () => {
     await Bun.write(join(dir, "file-list.txt"), "src/a.ts\n");
 
     try {
-      const sel = await resolveFileSelection(baseOpts({ filesFrom: "file-list.txt" }));
+      const sel = await selectTargetFiles({ ...noTargets, filesFrom: "file-list.txt" });
 
       expect(sel.mode).toBe("scoped");
       expect(sel.targetKeys).toEqual(["src/a.ts"]);
@@ -97,9 +97,32 @@ describe("resolveFileSelection", () => {
     process.chdir(dir);
 
     try {
-      const sel = await resolveFileSelection(baseOpts({ filesFrom: "blanks.txt" }));
+      const sel = await selectTargetFiles({ ...noTargets, filesFrom: "blanks.txt" });
 
       expect(sel.mode).toBe("full");
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  test("--files and --files-from combine into one scoped list", async () => {
+    await Bun.write(join(dir, "src/b.ts"), "export const y = 2;\n");
+
+    await Bun.write(join(dir, "combo.txt"), "src/b.ts\n");
+
+    const cwd = process.cwd();
+
+    process.chdir(dir);
+
+    try {
+      const sel = await selectTargetFiles({
+        ...noTargets,
+        filesFlags: ["src/a.ts"],
+        filesFrom: "combo.txt",
+      });
+
+      expect(sel.mode).toBe("scoped");
+      expect(sel.targetKeys).toEqual(["src/a.ts", "src/b.ts"]);
     } finally {
       process.chdir(cwd);
     }
@@ -115,14 +138,34 @@ describe("resolveFileSelection", () => {
     process.chdir(dir);
 
     try {
-      const fromFile = await resolveFileSelection(baseOpts({ filesFrom: "list.txt" }));
+      const fromFile = await selectTargetFiles({ ...noTargets, filesFrom: "list.txt" });
 
       expect(fromFile.mode).toBe("scoped");
       expect(fromFile.targetKeys).toEqual(["src/a.ts"]);
 
-      const empty = await resolveFileSelection(baseOpts({ filesFrom: "empty.txt" }));
+      const empty = await selectTargetFiles({ ...noTargets, filesFrom: "empty.txt" });
 
       expect(empty.mode).toBe("full");
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
+  test("scoped selection skips bad extensions and missing paths", async () => {
+    await Bun.write(join(dir, "src/ok.ts"), "export const z = 3;\n");
+
+    const cwd = process.cwd();
+
+    process.chdir(dir);
+
+    try {
+      const sel = await selectTargetFiles({
+        ...noTargets,
+        filesFlags: ["src/ok.ts", "src/ok.js", "src/missing.ts"],
+      });
+
+      expect(sel.mode).toBe("scoped");
+      expect(sel.targetKeys).toEqual(["src/ok.ts"]);
     } finally {
       process.chdir(cwd);
     }

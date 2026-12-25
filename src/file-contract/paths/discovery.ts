@@ -1,5 +1,5 @@
 import { promises as fs } from "node:fs";
-import { hasFullScanExtension, isExcludedFromDiscovery } from "./extensions.ts";
+import { hasExplicitListExtension, isExcludedFromDiscovery } from "./extensions.ts";
 import { comparePath } from "./path-key.ts";
 import { pathExists } from "./read-inputs.ts";
 
@@ -13,7 +13,7 @@ export async function discoverFullScanKeys() {
 
     if (isExcludedFromDiscovery(key)) continue;
 
-    if (!hasFullScanExtension(key)) continue;
+    if (!hasExplicitListExtension(key)) continue;
 
     if (!(await pathExists(key))) continue;
 
