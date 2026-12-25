@@ -79,6 +79,15 @@ describe("bailCommand", () => {
       "a.test.ts",
     ]);
   });
+
+  test("a bail flag with an equals value preserves following positionals", () => {
+    expect(bailCommand(["bun", "test", "--bail=3", "src"])).toEqual([
+      "bun",
+      "test",
+      "--bail=1",
+      "src",
+    ]);
+  });
 });
 
 describe("isBunTestCommand", () => {

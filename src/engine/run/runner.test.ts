@@ -2,7 +2,7 @@ import { test, expect, describe } from "bun:test";
 import { mkdtempSync, rmSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runTest, runTestCommand, runTestCommandAsync } from "./runner.ts";
+import { RunResult, runTest, runTestCommand, runTestCommandAsync } from "./runner.ts";
 import { isMissingProcess, killActiveProcesses, killProcessGroup, withTimeout } from "./timeout.ts";
 import { bailCommand } from "../speed/bun-args.ts";
 
@@ -44,6 +44,20 @@ describe("runTestCommand", () => {
   });
 });
 
+describe("RunResult", () => {
+  test("exposes process output, status, and peak RSS with a zero default", () => {
+    const result = new RunResult(2, true, "out", "err");
+
+    expect(result.exitCode).toBe(2);
+    expect(result.timedOut).toBe(true);
+    expect(result.stdout).toBe("out");
+    expect(result.stderr).toBe("err");
+    expect(result.peakRssKb).toBe(0);
+
+    expect(new RunResult(0, false, "", "", 1234).peakRssKb).toBe(1234);
+  });
+});
+
 describe("runTestCommandAsync", () => {
   test("two commands run in parallel", async () => {
     const dir = mkdtempSync(join(tmpdir(), "m4t-parallel-"));
@@ -63,6 +77,31 @@ describe("runTestCommandAsync", () => {
       ]);
 
       expect(results.map((result) => result.exitCode)).toEqual([0, 0]);
+      expect(results.map((result) => result.timedOut)).toEqual([false, false]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("an already aborted signal does not spawn the command", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mutate4ts-pre-abort-"));
+    const marker = join(dir, "spawned");
+    const controller = new AbortController();
+
+    controller.abort();
+
+    try {
+      const result = await runTestCommandAsync(["sh", "-c", `touch ${marker}`], 5000, {
+        signal: controller.signal,
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.timedOut).toBe(false);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("stopped");
+      expect(result.peakRssKb).toBe(0);
+
+      expect(await Bun.file(marker).exists()).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -77,6 +116,8 @@ describe("runTestCommandAsync", () => {
     );
 
     expect(result.timedOut).toBe(true);
+
+    expect(result.exitCode).toBe(1);
 
     const pid = Number(await Bun.file(marker).text());
 
@@ -147,6 +188,7 @@ describe("runTest", () => {
     const result = await promise;
 
     expect(result.exitCode).not.toBe(0);
+    expect(result.timedOut).toBe(false);
   });
 
   test("killActiveProcesses stops a live process group", async () => {

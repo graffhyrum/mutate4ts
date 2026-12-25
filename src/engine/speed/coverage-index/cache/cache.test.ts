@@ -93,16 +93,20 @@ describe("coverageKey", () => {
     expect(await coverageKey(root, command)).not.toBe(before);
   });
 
-  test("docs and agent artifacts do not invalidate the index", async () => {
+  test("readable audit inputs invalidate the key but docs do not", async () => {
     const before = await coverageKey(root, command);
 
     mkdirSync(join(root, ".audit"), { recursive: true });
 
     await Bun.write(join(root, ".audit", "trail.tsv"), "row\n");
 
+    const withAuditInput = await coverageKey(root, command);
+
+    expect(withAuditInput).not.toBe(before);
+
     await Bun.write(join(root, "README.md"), "changed\n");
 
-    expect(await coverageKey(root, command)).toBe(before);
+    expect(await coverageKey(root, command)).toBe(withAuditInput);
   });
 
   test("data fixtures and env files invalidate the key", async () => {
@@ -120,11 +124,38 @@ describe("coverageKey", () => {
 
     expect(withEnv).not.toBe(withFixture);
 
+    await Bun.write(join(root, ".env.md"), "FEATURE=off\n");
+
+    const withExtendedEnv = await coverageKey(root, command);
+
+    expect(withExtendedEnv).not.toBe(withEnv);
+
     mkdirSync(join(root, ".fixtures"), { recursive: true });
 
     await Bun.write(join(root, ".fixtures", "mode.txt"), "on\n");
 
-    expect(await coverageKey(root, command)).not.toBe(withEnv);
+    expect(await coverageKey(root, command)).not.toBe(withExtendedEnv);
+  });
+
+  test("a nested coverage output is ignored but regular info fixtures are included", async () => {
+    await Bun.write(
+      join(root, "bunfig.toml"),
+      ["[test]", "coverage = true", 'coverageDir = "artifacts/cov"', ""].join("\n"),
+    );
+
+    const before = await coverageKey(root, command);
+
+    mkdirSync(join(root, "artifacts", "cov"), { recursive: true });
+
+    await Bun.write(join(root, "artifacts", "cov", "lcov.info"), "generated\n");
+
+    expect(await coverageKey(root, command)).toBe(before);
+
+    mkdirSync(join(root, "fixtures"), { recursive: true });
+
+    await Bun.write(join(root, "fixtures", "baseline.info"), "fixture\n");
+
+    expect(await coverageKey(root, command)).not.toBe(before);
   });
 });
 
@@ -175,7 +206,7 @@ describe("coverage cache", () => {
     await Bun.write(
       join(dir, "other.json"),
       JSON.stringify({
-        version: 1,
+        version: 2,
         key,
         lines: { "src/a.ts": { "3": ["a.test.ts"] } },
         durations: { "a.test.ts": 77 },
@@ -194,6 +225,26 @@ describe("coverage cache", () => {
     mkdirSync(dir, { recursive: true });
 
     await Bun.write(join(dir, `${process.pid}.json`), "{not json");
+
+    expect(await loadCoverageCache(root, command)).toBeNull();
+  });
+
+  test("a cache from the previous key rules loads as null", async () => {
+    const dir = join(cacheDirectory(root), "coverage");
+
+    const key = await coverageKey(root, command);
+
+    mkdirSync(dir, { recursive: true });
+
+    await Bun.write(
+      join(dir, `${process.pid}.json`),
+      JSON.stringify({
+        version: 1,
+        key,
+        lines: { "src/a.ts": { "2": ["a.test.ts"] } },
+        durations: { "a.test.ts": 120 },
+      }),
+    );
 
     expect(await loadCoverageCache(root, command)).toBeNull();
   });
