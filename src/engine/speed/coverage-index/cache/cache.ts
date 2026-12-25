@@ -1,33 +1,39 @@
 import { lstat, mkdir, readdir, rename } from "node:fs/promises";
-import { basename, extname, join, sep } from "node:path";
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type } from "arktype";
 import { cacheDirectory } from "../../cache/cache.ts";
-import { hashBytes, hashContent } from "../../cache/hash.ts";
+import { hashContent } from "../../cache/hash.ts";
+import { coverageDirectory } from "../discovery.ts";
 import { CoverageIndex, CoverageSnapshot } from "../index/index.ts";
 
-const VERSION = 1;
-const SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".quality", ".cache"]);
+const VERSION = 2;
 
-const INPUT_EXTENSIONS = new Set([
-  ".ts",
-  ".tsx",
-  ".mts",
-  ".cts",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".json",
-  ".toml",
-  ".yaml",
-  ".yml",
-  ".txt",
-  ".csv",
-  ".xml",
+const SKIP_DIRS = new Set([
+  "node_modules",
+  "dist",
+  ".git",
+  ".quality",
+  ".cache",
+  ".mutate4ts-cache",
 ]);
 
+const IGNORE_EXTENSIONS = new Set([
+  ".md",
+  ".mdx",
+  ".svg",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".ico",
+  ".pdf",
+]);
+
+const GENERATED_FILES = new Set([".vet-metrics.jsonl", ".DS_Store"]);
+
 const coverageDocument = type({
-  version: "1",
+  version: "2",
   key: "string",
   lines: { "[string]": { "[string]": "string[]" } },
   durations: { "[string]": "number" },
@@ -99,40 +105,46 @@ export async function saveCoverageCache(
 export async function coverageKey(projectRoot: string, command: readonly string[]) {
   const entries = await readdir(projectRoot, { recursive: true });
 
-  const parts = await Promise.all(
-    entries.map(async (rel) => {
-      const segments = rel.split(sep);
-      const name = basename(rel);
+  const outputDir = await coverageDirectory(projectRoot);
 
-      if (segments.some((part) => SKIP_DIRS.has(part))) return null;
+  const absoluteOutputDir = isAbsolute(outputDir) ? outputDir : resolve(projectRoot, outputDir);
+  const relativeOutputFile = relative(projectRoot, join(absoluteOutputDir, "lcov.info"));
+  const generatedReports = new Set(["coverage/lcov.info"]);
 
-      if (name.startsWith(".") && !isEnvFile(name)) return null;
+  if (
+    relativeOutputFile !== "" &&
+    relativeOutputFile !== ".." &&
+    !relativeOutputFile.startsWith(`..${sep}`)
+  ) {
+    generatedReports.add(relativeOutputFile);
+  }
 
-      if (segments[0] === "coverage") return null;
+  const files: string[] = [];
 
-      if (!isEnvFile(name) && !INPUT_EXTENSIONS.has(extname(name))) return null;
+  for (const rel of entries) {
+    const segments = rel.split(sep);
+    const name = basename(rel);
 
-      const abs = join(projectRoot, rel);
+    if (segments.some((part) => SKIP_DIRS.has(part))) continue;
 
-      if (!(await isRegularFile(abs))) return null;
+    if (generatedReports.has(rel)) continue;
 
-      const bytes = new Uint8Array(await Bun.file(abs).arrayBuffer());
+    const isEnvFile = name === ".env" || name.startsWith(".env.");
 
-      return `${rel}\0${hashBytes(bytes)}`;
-    }),
-  );
+    if (!isEnvFile && (IGNORE_EXTENSIONS.has(extname(name)) || GENERATED_FILES.has(name))) {
+      continue;
+    }
 
-  const files = parts.filter(isNonNullPart).sort();
+    const abs = join(projectRoot, rel);
+
+    if (!(await isRegularFile(abs))) continue;
+
+    files.push(`${rel}\0${await hashFile(abs)}`);
+  }
+
+  files.sort();
 
   return hashContent(`${VERSION}\0${command.join("\0")}\0${files.join("\n")}`);
-}
-
-function isNonNullPart(part: string | null): part is string {
-  return part !== null;
-}
-
-function isEnvFile(name: string) {
-  return name === ".env" || name.startsWith(".env.");
 }
 
 async function isRegularFile(path: string) {
@@ -141,4 +153,12 @@ async function isRegularFile(path: string) {
   } catch {
     return false;
   }
+}
+
+async function hashFile(path: string) {
+  const hasher = new Bun.CryptoHasher("sha256");
+
+  for await (const chunk of Bun.file(path).stream()) hasher.update(chunk);
+
+  return hasher.digest("hex");
 }

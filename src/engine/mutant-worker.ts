@@ -7,7 +7,7 @@ import type { ResultCache } from "./speed/cache/cache.ts";
 import { createSandbox } from "./speed/sandbox/sandbox.ts";
 import type { ProjectSandbox } from "./speed/sandbox/sandbox.ts";
 import { runTest } from "./run/runner.ts";
-import { computeTimeoutMs } from "./run/timeout.ts";
+import { computeTimeoutMs, killActiveProcesses } from "./run/timeout.ts";
 import type { CoverageIndex } from "./speed/coverage-index/index/index.ts";
 import type { MemoryGate } from "./speed/budget/budget.ts";
 
@@ -51,6 +51,15 @@ export async function runPending(
   const count = Math.max(1, Math.min(admitted, pending.length));
   const workers: ProjectSandbox[] = [];
 
+  const controller = new AbortController();
+
+  const signal =
+    opts.signal === undefined
+      ? controller.signal
+      : AbortSignal.any([opts.signal, controller.signal]);
+
+  const local = { ...opts, signal };
+
   try {
     workers.push(await createSandbox(root));
 
@@ -66,8 +75,12 @@ export async function runPending(
     await Promise.all(
       workers.map(async (worker) => {
         try {
-          await drainWorker(worker, cursor, opts, cache, plans, results, pending, state);
+          await drainWorker(worker, cursor, local, cache, plans, results, pending, state);
         } catch (err) {
+          killActiveProcesses();
+
+          controller.abort();
+
           errors.push(err);
         }
       }),
@@ -77,6 +90,8 @@ export async function runPending(
 
     if (failure !== undefined) throw failure;
   } finally {
+    controller.abort();
+
     await Promise.all(workers.map((worker) => worker.remove()));
   }
 }
@@ -125,7 +140,7 @@ async function runSlot(
 
   if (opts.signal?.aborted) return;
 
-  if (opts.gate !== undefined) await opts.gate.acquire();
+  if (opts.gate !== undefined) await opts.gate.acquire(opts.signal);
 
   let result: MutationResult;
 
@@ -134,6 +149,8 @@ async function runSlot(
   } finally {
     opts.gate?.release();
   }
+
+  if (opts.signal?.aborted) return;
 
   const stored = result.toStored();
 

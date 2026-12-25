@@ -103,6 +103,10 @@ describe("fatalOutcome", () => {
     expect(fatalMessage(outcome)).toContain("a.ts may still contain a mutation");
   });
 
+  test("a typed source restore failure exits 4", () => {
+    expect(fatalExitCode(fatalOutcome(Cause.fail(restoreError)))).toBe(4);
+  });
+
   const restoreMessage =
     "Error: a.ts may still contain a mutation. Restore it (for example from version control). Cause: denied";
 

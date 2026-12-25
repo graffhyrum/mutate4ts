@@ -13,3 +13,5 @@ Keep the higher ceilings and record them with the code that needs them. No ceili
 ## Consequences
 
 A file with a higher ceiling can pass with more survivors than before. The follow-up is a focused test pass over the new branches in `execute.ts` and `runner.ts`, then regenerate the baseline with `mutate4ts --update-baseline` once those tests land.
+
+A later pass remeasured the baseline after the engine was split into `src/cli/options/`, `src/engine/mutant-worker.ts`, `src/engine/speed/budget/`, `src/engine/speed/cache/` and `src/engine/speed/coverage-index/`. Ceilings follow the live file paths for relocated or changed code. Existing ceilings stay in place for unchanged files. Timeout outcomes are not cached, so a mutant that times out under load can survive on a quieter run; any ceiling increase needs a focused test and an explicit rationale.

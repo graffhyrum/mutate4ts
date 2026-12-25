@@ -6,6 +6,7 @@ import { Effect, Exit } from "effect";
 import { mutationSite } from "../../mutations/types.ts";
 import { mutationSpan } from "../ast/span.ts";
 import { MemoryGate } from "../speed/budget/budget.ts";
+import { MemorySnapshot } from "../speed/budget/memory.ts";
 import { CoverageIndex } from "../speed/coverage-index/index/index.ts";
 import { executeMutations } from "./execute.ts";
 
@@ -89,6 +90,44 @@ describe("executeMutations", () => {
       );
 
       expect(results[0]?.outcome.status).toBe("killed");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a sibling abort does not report its cancelled mutant as killed", async () => {
+    const root = tempProject();
+    let snapshots = 0;
+    const progress: string[] = [];
+
+    const gate = new MemoryGate({
+      perWorkerKb: 1,
+      reserveKb: 0,
+      maxWaitMs: 1,
+      snapshot: async () => new MemorySnapshot(snapshots++ === 0 ? 2 : 1, 2, 2),
+    });
+
+    try {
+      const filePath = join(root, "target.ts");
+
+      await Bun.write(filePath, "ab");
+
+      const exit = await Effect.runPromiseExit(
+        executeMutations({
+          sites: [site(filePath, 0, 1), site(filePath, 1, 2)],
+          filePath,
+          originalSource: "ab",
+          testCommand: ["bun", "-e", "await Bun.sleep(5000)"],
+          timeoutMs: 10_000,
+          onProgress: (_current, _total, result) => progress.push(result.outcome.status),
+          concurrency: 2,
+          projectRoot: root,
+          gate,
+        }),
+      );
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(progress).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

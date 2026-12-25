@@ -7,7 +7,7 @@ import { coverageArgv } from "../bun-args.ts";
 import { MemoryGate } from "../budget/budget.ts";
 import { createSandbox, type ProjectSandbox } from "../sandbox/sandbox.ts";
 import { coverageKey, loadCoverageCache, saveCoverageCache } from "./cache/cache.ts";
-import { discoverTestFiles } from "./discovery.ts";
+import { coverageDirectory, discoverTestFiles } from "./discovery.ts";
 import { CoverageIndex } from "./index/index.ts";
 import { parseLcov } from "./lcov/lcov.ts";
 
@@ -24,13 +24,15 @@ export async function collectCoverage(input: {
 }) {
   const boxes: ProjectSandbox[] = [];
 
-  for (let index = 0; index < Math.max(1, input.concurrency); index++)
+  try {
     boxes.push(await createSandbox(input.projectRoot));
 
-  try {
     const measured = boxes[0];
 
     if (measured === undefined) throw new Error("no coverage sandbox");
+
+    for (let index = 1; index < Math.max(1, input.concurrency); index++)
+      boxes.push(await measured.duplicate());
 
     const key = await coverageKey(measured.root, input.command);
 
@@ -117,9 +119,13 @@ async function coverSlice(
   for (const file of files) {
     if (signal.aborted) return;
 
-    if (gate !== undefined) await gate.acquire(signal);
+    let acquired = false;
 
     try {
+      if (gate !== undefined) await gate.acquire(signal);
+
+      acquired = true;
+
       const measured = await coverFile(box, command, file, signal);
 
       gate?.observe(measured.peakRssKb);
@@ -134,7 +140,7 @@ async function coverSlice(
 
       throw error;
     } finally {
-      gate?.release();
+      if (acquired) gate?.release();
     }
   }
 }
@@ -188,20 +194,6 @@ async function resolveRoot(path: string) {
   } catch {
     return path;
   }
-}
-
-async function coverageDirectory(root: string) {
-  const bunfig = Bun.file(join(root, "bunfig.toml"));
-
-  if (!(await bunfig.exists())) return "coverage";
-
-  const match = (await bunfig.text()).match(
-    /coverageDir\s*=\s*["']?([^"'\n#]+?)["']?\s*(?:#.*)?$/m,
-  );
-
-  const dir = match?.[1]?.trim();
-
-  return dir !== undefined && dir.length > 0 ? dir : "coverage";
 }
 
 function coverageFailed(exitCode: number, timedOut: boolean, output: string) {

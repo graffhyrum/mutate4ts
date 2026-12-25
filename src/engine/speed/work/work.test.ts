@@ -47,6 +47,10 @@ describe("linesTouched", () => {
   test("a multiline mutation touches every line it spans", () => {
     expect(linesTouched("a\nb\nc", 0, 3)).toEqual([1, 2]);
   });
+
+  test("an empty mutation span touches its containing line", () => {
+    expect(linesTouched("a\nb\nc", 2, 2)).toEqual([2]);
+  });
 });
 
 describe("buildPlan", () => {

@@ -34,16 +34,12 @@ function findRestoreError(cause: Cause.Cause<unknown>) {
 
     if (isRestoreError(error)) return error;
   }
-
-  return undefined;
 }
 
 function reasonError(reason: Cause.Reason<unknown>) {
   if (Cause.isFailReason(reason)) return reason.error;
 
   if (Cause.isDieReason(reason)) return reason.defect;
-
-  return undefined;
 }
 
 function isRestoreError(e: unknown): e is RestoreError {
@@ -51,7 +47,7 @@ function isRestoreError(e: unknown): e is RestoreError {
 }
 
 function higher(a: ExitCode, b: ExitCode) {
-  return b > a ? b : a;
+  return Math.max(a, b) as ExitCode;
 }
 
 const OUTCOME_EXIT_CODE: Record<MutationOutcome["status"], ExitCode> = {
